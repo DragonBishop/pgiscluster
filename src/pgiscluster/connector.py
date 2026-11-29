@@ -10,7 +10,7 @@ through two methods its subclasses fill in:
     HostDBConnector     CiliumLocalRedirectPolicy    OpenBao database/creds
     HostAdminDBConnector     (inherited)             superuser Secret
     ClusterDBConnector  in-cluster Service           OpenBao database/creds
-    ClusterAdminDBConnector  (inherited)             OpenBao KV superuser entry
+    ClusterAdminDBConnector  (inherited)             superuser Secret, in-cluster
 """
 
 import base64
@@ -60,6 +60,18 @@ def _generated_credentials(client: hvac.Client, database_role: str) -> tuple[str
     if not isinstance(data, dict):
         raise TypeError(f"expected a data mapping from database/creds/{database_role}")
     return _username_password(data, f"database/creds/{database_role} response")
+
+
+def _secret_credentials(
+    api_client: k8s.client.ApiClient, name: str, namespace: str
+) -> tuple[str, str]:
+    """Returns the decoded (username, password) from the Secret name in namespace."""
+    secret = k8s.client.CoreV1Api(api_client).read_namespaced_secret(name, namespace)
+    if secret.data is None:
+        raise RuntimeError(f"{name} Secret has no data")
+    encoded = _username_password(secret.data, f"{name} Secret")
+    username, password = (base64.b64decode(value).decode() for value in encoded)
+    return (username, password)
 
 
 def _username_password(data: Mapping[str, Any], source: str) -> tuple[Any, Any]:
@@ -151,7 +163,7 @@ class HostDBConnector(DBConnector):
     SERVICE_ACCOUNT_NAMESPACE: str = "databases"
     TOKEN_AUDIENCE: str = "openbao"
     TOKEN_SECONDS: int = 600
-    DATABASE_ROLE: str = "postgres-app-role"
+    DATABASE_ROLE: str = "ds-app-role"
 
     @cached_property
     def _api_client(self) -> k8s.client.ApiClient:
@@ -244,14 +256,9 @@ class HostAdminDBConnector(HostDBConnector):
 
     def _get_credentials(self) -> tuple[str, str]:
         """Returns the (username, password) pair decoded from the superuser Secret."""
-        secret = k8s.client.CoreV1Api(self._api_client).read_namespaced_secret(
-            self.SECRET_NAME, self.SECRET_NAMESPACE
+        return _secret_credentials(
+            self._api_client, self.SECRET_NAME, self.SECRET_NAMESPACE
         )
-        if secret.data is None:
-            raise RuntimeError(f"{self.SECRET_NAME} Secret has no data")
-        encoded = _username_password(secret.data, f"{self.SECRET_NAME} Secret")
-        username, password = (base64.b64decode(value).decode() for value in encoded)
-        return (username, password)
 
 
 class ClusterDBConnector(DBConnector):
@@ -266,7 +273,7 @@ class ClusterDBConnector(DBConnector):
 
     HOST: str = "postgres-cluster-rw.databases.svc.cluster.local"
     PORT: int = 5432
-    DATABASE_ROLE: str = "postgres-app-role"
+    DATABASE_ROLE: str = "ds-app-role"
     AUTH_ROLE: str | None = None
     TOKEN_PATH: str = "/var/run/secrets/openbao/token"
 
@@ -276,10 +283,7 @@ class ClusterDBConnector(DBConnector):
 
     def _get_credentials(self) -> tuple[str, str]:
         """Returns a fresh (username, password) pair from the secrets backend."""
-        data = self._read_credentials(self._logged_in_client())
-        if not isinstance(data, dict):
-            raise TypeError(f"expected a data mapping from {self._credentials_path()}")
-        return _username_password(data, f"{self._credentials_path()} response")
+        return _generated_credentials(self._logged_in_client(), self.DATABASE_ROLE)
 
     def _logged_in_client(self) -> hvac.Client:
         """Returns a client logged in to the backend as AUTH_ROLE."""
@@ -296,38 +300,29 @@ class ClusterDBConnector(DBConnector):
             ) from error
         return _logged_in_client(self.AUTH_ROLE, token)
 
-    def _credentials_path(self) -> str:
-        """Returns the backend path the credentials come from, for error messages."""
-        return f"database/creds/{self.DATABASE_ROLE}"
-
-    def _read_credentials(self, client: hvac.Client) -> object:
-        """Returns the data of a newly generated database login."""
-        response = client.secrets.database.generate_credentials(name=self.DATABASE_ROLE)
-        return response.get("data") if isinstance(response, dict) else None
-
 
 class ClusterAdminDBConnector(ClusterDBConnector):
     """Connects to the database from inside a pod using the Postgres superuser
     credential, for schema/DDL changes rather than routine queries.
 
-    Logs in to the secrets backend the same way as ClusterDBConnector, then
-    reads the static KV v2 entry KV_MOUNT/KV_PATH in place of a dynamic lease.
-    It's the entry External Secrets Operator syncs into the Secret
-    HostAdminDBConnector reads, so the same cautions apply: the credential
-    doesn't expire and isn't scoped to one database. AUTH_ROLE must have a
-    policy that can read it. Use deliberately, not as a default."""
+    Reads the same Secret as HostAdminDBConnector through the pod's in-cluster
+    config, so the pod's ServiceAccount needs get on that Secret. The credential
+    doesn't expire and isn't scoped to one database. Use deliberately, not as a
+    default."""
 
-    KV_MOUNT: str = "secret"
-    KV_PATH: str = "postgres"
+    SECRET_NAME: str = "postgres-superuser-credentials"
+    SECRET_NAMESPACE: str = "databases"
 
-    def _credentials_path(self) -> str:
-        """Returns the KV entry the credentials come from, for error messages."""
-        return f"{self.KV_MOUNT}/{self.KV_PATH}"
+    @cached_property
+    def _api_client(self) -> k8s.client.ApiClient:
+        """Returns this connector's own client for the pod's in-cluster config,
+        leaving the process-wide default configuration untouched."""
+        configuration = k8s.client.Configuration()
+        k8s.config.load_incluster_config(client_configuration=configuration)
+        return k8s.client.ApiClient(configuration)
 
-    def _read_credentials(self, client: hvac.Client) -> object:
-        """Returns the data of the latest version of the KV entry."""
-        response = client.secrets.kv.v2.read_secret_version(
-            path=self.KV_PATH, mount_point=self.KV_MOUNT, raise_on_deleted_version=True
+    def _get_credentials(self) -> tuple[str, str]:
+        """Returns the (username, password) pair decoded from the superuser Secret."""
+        return _secret_credentials(
+            self._api_client, self.SECRET_NAME, self.SECRET_NAMESPACE
         )
-        data = response.get("data") if isinstance(response, dict) else None
-        return data.get("data") if isinstance(data, dict) else None

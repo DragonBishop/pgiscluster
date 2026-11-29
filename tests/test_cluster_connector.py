@@ -3,7 +3,7 @@
 import pytest
 
 from pgiscluster import ClusterAdminDBConnector, ClusterDBConnector
-from tests.conftest import FakeKube, FakeVault
+from tests.conftest import FakeKube, FakeVault, make_secret
 
 
 @pytest.fixture
@@ -37,14 +37,14 @@ def test_cluster_get_target_returns_in_cluster_service(kube: FakeKube) -> None:
 def test_get_credentials_returns_username_and_password_from_secrets_backend(
     fake_vault: FakeVault, connector: ClusterDBConnector
 ) -> None:
-    """given: the backend's database/creds/postgres-app-role returns a username and
+    """given: the backend's database/creds/ds-app-role returns a username and
     password
     then: returns that (username, password) tuple"""
     fake_vault.returns({"username": "v-etl-abc", "password": "pw"})
 
     assert connector._get_credentials() == ("v-etl-abc", "pw")
     fake_vault.client.secrets.database.generate_credentials.assert_called_once_with(
-        name="postgres-app-role"
+        name="ds-app-role"
     )
 
 
@@ -92,7 +92,7 @@ def test_get_credentials_raises_when_backend_response_has_no_data_dict(
     then: raises TypeError"""
     fake_vault.client.secrets.database.generate_credentials.return_value = {}
 
-    with pytest.raises(TypeError, match="database/creds/postgres-app-role"):
+    with pytest.raises(TypeError, match="database/creds/ds-app-role"):
         connector._get_credentials()
 
 
@@ -196,70 +196,19 @@ def test_get_credentials_raises_when_token_file_missing(
 # --- ClusterAdminDBConnector._get_credentials ---
 
 
-@pytest.fixture
-def admin_connector(fake_vault: FakeVault) -> ClusterAdminDBConnector:
-    """A ClusterAdminDBConnector with an auth role set and the fake projected token."""
-    connector = ClusterAdminDBConnector()
-    connector.AUTH_ROLE = "databases-role"
-    connector.TOKEN_PATH = str(fake_vault.token_path)
-    return connector
-
-
-def test_admin_get_credentials_returns_superuser_from_kv(
-    fake_vault: FakeVault, admin_connector: ClusterAdminDBConnector
+def test_admin_get_credentials_reads_the_superuser_secret_in_cluster(
+    kube: FakeKube, fake_vault: FakeVault
 ) -> None:
-    """given: the KV v2 entry secret/postgres holds the superuser username and password
-    then: logs in as AUTH_ROLE, returns that pair, and generates no dynamic login"""
-    fake_vault.returns_kv({"username": "postgres", "password": "su-pw"})
+    """given: the superuser Secret holds base64 username and password
+    then: reads it through the pod's in-cluster config and returns the decoded pair,
+    without a kubeconfig or an OpenBao login"""
+    kube.core_api.read_namespaced_secret.return_value = make_secret("postgres", "su-pw")
 
-    assert admin_connector._get_credentials() == ("postgres", "su-pw")
-    fake_vault.client.auth.kubernetes.login.assert_called_once_with(
-        role="databases-role", jwt="projected-jwt"
+    assert ClusterAdminDBConnector()._get_credentials() == ("postgres", "su-pw")
+    kube.core_api.read_namespaced_secret.assert_called_once_with(
+        "postgres-superuser-credentials", "databases"
     )
-    fake_vault.client.secrets.kv.v2.read_secret_version.assert_called_once_with(
-        path="postgres", mount_point="secret", raise_on_deleted_version=True
-    )
-    fake_vault.client.secrets.database.generate_credentials.assert_not_called()
-
-
-def test_admin_get_credentials_fetches_fresh_each_call(
-    fake_vault: FakeVault, admin_connector: ClusterAdminDBConnector
-) -> None:
-    """given: the KV entry changes between two reads, as when the password is rotated
-    then: each call reads the entry again and returns that read's values"""
-    fake_vault.returns_kv(
-        {"username": "postgres", "password": "su-1"},
-        {"username": "postgres", "password": "su-2"},
-    )
-
-    assert admin_connector._get_credentials() == ("postgres", "su-1")
-    assert admin_connector._get_credentials() == ("postgres", "su-2")
-
-
-def test_admin_get_credentials_raises_when_kv_entry_missing_credentials(
-    fake_vault: FakeVault, admin_connector: ClusterAdminDBConnector
-) -> None:
-    """given: the KV entry lacks a password
-    then: raises RuntimeError naming the entry and the missing key"""
-    fake_vault.returns_kv({"username": "postgres"})
-
-    with pytest.raises(
-        RuntimeError, match="secret/postgres response missing key\\(s\\): password$"
-    ):
-        admin_connector._get_credentials()
-
-
-@pytest.mark.parametrize(
-    "response",
-    [{}, {"data": {}}, {"data": {"data": None}}],
-    ids=["no-data", "no-inner-data", "null-inner-data"],
-)
-def test_admin_get_credentials_raises_when_kv_response_has_no_data_dict(
-    fake_vault: FakeVault, admin_connector: ClusterAdminDBConnector, response: dict
-) -> None:
-    """given: the KV response has no data.data mapping
-    then: raises TypeError naming the entry"""
-    fake_vault.client.secrets.kv.v2.read_secret_version.return_value = response
-
-    with pytest.raises(TypeError, match="secret/postgres"):
-        admin_connector._get_credentials()
+    kube.load_incluster_config.assert_called_once()
+    kube.load_kube_config.assert_not_called()
+    kube.new_client_from_config.assert_not_called()
+    fake_vault.client.auth.kubernetes.login.assert_not_called()

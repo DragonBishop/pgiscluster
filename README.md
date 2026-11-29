@@ -1,7 +1,7 @@
 # pgiscluster
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/DragonBishop/pgiscluster/blob/main/LICENSE)
-[![Python 3.14+](https://img.shields.io/badge/python-3.14%2B-blue.svg)](https://www.python.org/downloads/)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)
 
 Python classes for connecting to and querying a PostGIS database, with credentials resolved dynamically at runtime.
 
@@ -9,7 +9,7 @@ Python classes for connecting to and querying a PostGIS database, with credentia
 
 ## Key features
 
-- Fetches credentials on every connection, from a Kubernetes Secret (`HostDBConnector`) or straight from OpenBao or Vault (`ClusterDBConnector`), so rotation is picked up automatically.
+- Fetches a fresh OpenBao (or Vault) database login on every connection, so rotation is picked up automatically. The admin connectors read the Postgres superuser Secret instead.
 - Resolves the database address live from the cluster.
 - Query results returned as GeoDataFrames for downstream GIS/analytics work.
 
@@ -19,14 +19,18 @@ Python classes for connecting to and querying a PostGIS database, with credentia
 pip install pgiscluster
 ```
 
+## Container image
+
+Each published release pushes `ghcr.io/dragonbishop/pgiscluster:<version>` (`.github/workflows/image.yml`). The image holds the package in `/app/.venv`, on `PATH`, and runs as UID 1000.
+
 ## Requirements
 
-- Python >= 3.14.7
-- A `kubectl` context with:
-  - Cluster-scoped read access to CustomResourceDefinitions and their custom objects, for address discovery.
-  - Read access to Secrets in the namespace holding the database credentials.
-- A reachable host:port for the database. By default, resolved via a Cilium `CiliumLocalRedirectPolicy` labeled `app.kubernetes.io/name=postgis-cluster`.
-- A Kubernetes Secret with base64-encoded `username`/`password` keys for the database login.
+- Python >= 3.11
+- For the host connectors, a `kubectl` context that can:
+  - read CustomResourceDefinitions and their custom objects, for address discovery;
+  - create tokens for the ServiceAccount `databases-openbao-auth` in `databases` (`HostDBConnector`);
+  - read the Secret `postgres-superuser-credentials` in `databases` (`HostAdminDBConnector`).
+- A reachable host:port for the database. By default, resolved via a Cilium `CiliumLocalRedirectPolicy` labeled `app.kubernetes.io/name=postgres-cluster`.
 - See [Configuration](#configuration) for alternatives to defaults.
 
 ## Usage
@@ -49,19 +53,26 @@ df = connector.db_query(query="SELECT * FROM my_table", geom_col="geom")  # lite
 
 `HostDBConnector(database="data_science", target_resolver=None)`: `database` is the target database name, defaulting to `"data_science"`.
 
-By default, `HostDBConnector` resolves host/port from the one `CiliumLocalRedirectPolicy` labeled `app.kubernetes.io/name=postgis-cluster`, reading the address from its `spec.redirectFrontend.addressMatcher`. The class attributes `POLICY_KIND` and `POLICY_LABEL` set the kind and label. Each connector builds its own Kubernetes client from the current kubeconfig context and leaves the process-wide default alone, so two connectors never share state. For a different mechanism (a NodePort/LoadBalancer Service, a port-forward, a socat proxy), override `_get_target` in a subclass to reuse the same logic across many instances, or pass `target_resolver`, a zero-argument callable returning `(host, port)`, for a one-off:
+By default, `HostDBConnector` resolves host/port from the one `CiliumLocalRedirectPolicy` labeled `app.kubernetes.io/name=postgres-cluster`, reading the address from its `spec.redirectFrontend.addressMatcher`. The class attributes `POLICY_KIND` and `POLICY_LABEL` set the kind and label. Each connector builds its own Kubernetes client from the current kubeconfig context and leaves the process-wide default alone, so two connectors never share state. For a different mechanism (a NodePort/LoadBalancer Service, a port-forward, a socat proxy), override `_get_target` in a subclass to reuse the same logic across many instances, or pass `target_resolver`, a zero-argument callable returning `(host, port)`, for a one-off:
 
 ```python
 connector = HostDBConnector(target_resolver=lambda: ("localhost", 5432))
 ```
 
-Credentials come from a Kubernetes Secret. Its name and namespace are set by the class attributes `HostDBConnector.SECRET_NAME` and `HostDBConnector.SECRET_NAMESPACE`. You can override them to point elsewhere. The reference cluster populates that Secret with External Secrets Operator, syncing a dynamically-generated OpenBao database credential. However, any mechanism works as long as the Secret has `username`/`password` keys.
+On every new connection it requests a short-lived token for `SERVICE_ACCOUNT` in `SERVICE_ACCOUNT_NAMESPACE` through the kubeconfig, logs in to OpenBao with Kubernetes auth as `AUTH_ROLE`, and reads `database/creds/<DATABASE_ROLE>`. OpenBao is reached at `BAO_URL`, its local redirect on the workstation. `BAO_ADDR` or `VAULT_ADDR` overrides it, and `BAO_CACERT` or `VAULT_CACERT` names its CA file.
+
+| Attribute | Default |
+| :--- | :--- |
+| `SERVICE_ACCOUNT`, `SERVICE_ACCOUNT_NAMESPACE` | `"databases-openbao-auth"`, `"databases"` |
+| `AUTH_ROLE` | `"databases-role"` |
+| `DATABASE_ROLE` | `"ds-app-role"` |
+| `BAO_URL` | `"https://127.0.0.1:8210"` |
 
 `db_query(query_file=None, *, query=None, geom_col)` runs a SQL query and returns a [GeoDataFrame](https://geopandas.org/), decoding one geometry column per call. Give exactly one of `query_file` (a path to a `.sql` file, the default) or `query` (a literal SQL string). Giving both, or neither, raises `ValueError`.
 
 #### `HostAdminDBConnector`
 
-A `HostDBConnector` subclass that reads the cluster's Postgres **superuser** credential from a static secret, instead of the scoped `app_readwrite` dynamic lease, for schema/DDL changes:
+A `HostDBConnector` subclass that reads the cluster's Postgres **superuser** credential from the Secret `SECRET_NAME` in `SECRET_NAMESPACE` (default `postgres-superuser-credentials` in `databases`), instead of the scoped dynamic login, for schema/DDL changes:
 
 ```python
 from pgiscluster import HostAdminDBConnector
@@ -78,9 +89,9 @@ The class attributes:
 | Attribute | Default | Meaning |
 | :--- | :--- | :--- |
 | `AUTH_ROLE` | `None` (required) | The OpenBao Kubernetes auth role the pod logs in as |
-| `DATABASE_ROLE` | `"postgis-app-role"` | The database secrets engine role to read |
+| `DATABASE_ROLE` | `"ds-app-role"` | The database secrets engine role to read |
 | `TOKEN_PATH` | `"/var/run/secrets/openbao/token"` | The projected service account token to log in with |
-| `HOST`, `PORT` | `"postgis-cluster-rw.databases.svc.cluster.local"`, `5432` | The in-cluster read-write Service |
+| `HOST`, `PORT` | `"postgres-cluster-rw.databases.svc.cluster.local"`, `5432` | The in-cluster read-write Service |
 
 `AUTH_ROLE` has no default, because each app logs in with its own role. Set it in a subclass:
 
@@ -121,20 +132,15 @@ Each connection creates a new database login with its own lease. Leases are not 
 
 #### `ClusterAdminDBConnector`
 
-A `ClusterDBConnector` subclass for schema/DDL changes from inside a pod. It logs in the same way, then reads the Postgres **superuser** credential from the OpenBao KV v2 entry `KV_MOUNT/KV_PATH` (default `secret/postgis`) instead of generating a dynamic login. This is the entry External Secrets Operator syncs into the Secret `HostAdminDBConnector` reads.
+A `ClusterDBConnector` subclass for schema/DDL changes from inside a pod. It reads the same superuser Secret as `HostAdminDBConnector` (`SECRET_NAME` in `SECRET_NAMESPACE`) through the pod's in-cluster config, so it needs no OpenBao login:
 
 ```python
 from pgiscluster import ClusterAdminDBConnector
 
-
-class SchemaAdmin(ClusterAdminDBConnector):
-    AUTH_ROLE = "postgis-role"
-
-
-connector = SchemaAdmin()
+connector = ClusterAdminDBConnector()
 ```
 
-`AUTH_ROLE`'s policy must allow `read` on `secret/data/<KV_PATH>`. The credential is static and unscoped, so grant that to as few roles as you can.
+The pod's ServiceAccount needs `get` on that Secret, through a Role in `SECRET_NAMESPACE` limited by `resourceNames`. The credential is static and unscoped, so grant that to as few ServiceAccounts as you can.
 
 ## License
 
