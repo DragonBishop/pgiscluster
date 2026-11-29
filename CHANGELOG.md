@@ -63,4 +63,3 @@
 
 - Rename package to pgiscluster and prune unused dependencies ([b7eb4e0](https://github.com/DragonBishop/pgiscluster/commit/b7eb4e049d6341f62eac166e21f37215ffe7da0d))
 - Scaffold repo from python-copier-template-ds ([e5a42fe](https://github.com/DragonBishop/pgiscluster/commit/e5a42fe8c3cf21a4a38056972719db332fa2d828))
-
