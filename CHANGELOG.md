@@ -1,3 +1,9 @@
+## [0.5.1](https://github.com/DragonBishop/pgiscluster/compare/v0.5.0...v0.5.1) - 2026-11-29
+
+### 🚀 Features
+
+- *(postgres)* Add PgBouncer endpoint selection ([4f9eeba](https://github.com/DragonBishop/pgiscluster/commit/4f9eebaf61f1f9aa28a6730f6e7e2d63e054f81e))
+
 ## [0.5.0](https://github.com/DragonBishop/pgiscluster/compare/v0.4.0...v0.5.0) - 2026-11-29
 
 ### 🚀 Features
