@@ -95,6 +95,7 @@ def static_target() -> tuple[str, int]:
 @dataclass
 class FakeKube:
     load_kube_config: MagicMock
+    load_incluster_config: MagicMock
     new_client_from_config: MagicMock
     extensions_api: MagicMock
     custom_objects_api: MagicMock
@@ -106,6 +107,8 @@ def kube(monkeypatch: pytest.MonkeyPatch) -> FakeKube:
     """Replaces the Kubernetes config loaders and API classes with autospecced mocks."""
     load_kube_config = MagicMock()
     monkeypatch.setattr(k8s.config, "load_kube_config", load_kube_config)
+    load_incluster_config = MagicMock()
+    monkeypatch.setattr(k8s.config, "load_incluster_config", load_incluster_config)
     new_client_from_config = MagicMock()
     monkeypatch.setattr(k8s.config, "new_client_from_config", new_client_from_config)
     apis = {}
@@ -115,6 +118,7 @@ def kube(monkeypatch: pytest.MonkeyPatch) -> FakeKube:
         apis[name] = api_class.return_value
     return FakeKube(
         load_kube_config=load_kube_config,
+        load_incluster_config=load_incluster_config,
         new_client_from_config=new_client_from_config,
         extensions_api=apis["ApiextensionsV1Api"],
         custom_objects_api=apis["CustomObjectsApi"],
@@ -132,13 +136,6 @@ class FakeVault:
         """Queues one database credentials response per given data dict."""
         self.client.secrets.database.generate_credentials.side_effect = [
             {"lease_id": f"lease-{index}", "data": data}
-            for index, data in enumerate(credentials)
-        ]
-
-    def returns_kv(self, *credentials: dict[str, str]) -> None:
-        """Queues one KV v2 read response per given data dict."""
-        self.client.secrets.kv.v2.read_secret_version.side_effect = [
-            {"data": {"data": data, "metadata": {"version": index + 1}}}
             for index, data in enumerate(credentials)
         ]
 

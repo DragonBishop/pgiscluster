@@ -147,7 +147,7 @@ def test_host_get_credentials_logs_in_to_openbao_with_a_service_account_token(
     kube: FakeKube, fake_vault: FakeVault
 ) -> None:
     """given: the API server issues a token for databases-openbao-auth, and OpenBao
-    returns a login for postgres-app-role
+    returns a login for ds-app-role
     then: logs in as databases-role with that token and returns that login"""
     given_openbao_login(kube, fake_vault)
 
@@ -164,7 +164,7 @@ def test_host_get_credentials_logs_in_to_openbao_with_a_service_account_token(
         role="databases-role", jwt="kube-jwt"
     )
     fake_vault.client.secrets.database.generate_credentials.assert_called_once_with(
-        name="postgres-app-role"
+        name="ds-app-role"
     )
 
 
