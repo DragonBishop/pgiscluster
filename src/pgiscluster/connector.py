@@ -272,14 +272,27 @@ class ClusterDBConnector(DBConnector):
     its TTL."""
 
     HOST: str = "postgres-cluster-rw.databases.svc.cluster.local"
+    POOLER_HOST: str = "postgres-pooler-rw.databases.svc.cluster.local"
     PORT: int = 5432
     DATABASE_ROLE: str = "ds-app-role"
     AUTH_ROLE: str | None = None
     TOKEN_PATH: str = "/var/run/secrets/openbao/token"
 
+    def __init__(
+        self,
+        database: str = "data_science",
+        target_resolver: Callable[[], tuple[str, int]] | None = None,
+        *,
+        use_pooler: bool = False,
+    ) -> None:
+        """Selects the direct or pooled Service, unless a resolver is supplied."""
+        self._use_pooler = use_pooler
+        super().__init__(database, target_resolver)
+
     def _get_target(self) -> tuple[str, int]:
-        """Returns the in-cluster read-write Service address."""
-        return (self.HOST, self.PORT)
+        """Returns the selected in-cluster read-write Service address."""
+        host = self.POOLER_HOST if self._use_pooler else self.HOST
+        return (host, self.PORT)
 
     def _get_credentials(self) -> tuple[str, str]:
         """Returns a fresh (username, password) pair from the secrets backend."""

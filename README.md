@@ -91,7 +91,8 @@ The class attributes:
 | `AUTH_ROLE` | `None` (required) | The OpenBao Kubernetes auth role the pod logs in as |
 | `DATABASE_ROLE` | `"ds-app-role"` | The database secrets engine role to read |
 | `TOKEN_PATH` | `"/var/run/secrets/openbao/token"` | The projected service account token to log in with |
-| `HOST`, `PORT` | `"postgres-cluster-rw.databases.svc.cluster.local"`, `5432` | The in-cluster read-write Service |
+| `HOST`, `PORT` | `"postgres-cluster-rw.databases.svc.cluster.local"`, `5432` | The direct in-cluster read-write Service |
+| `POOLER_HOST` | `"postgres-pooler-rw.databases.svc.cluster.local"` | The in-cluster PgBouncer Service |
 
 `AUTH_ROLE` has no default, because each app logs in with its own role. Set it in a subclass:
 
@@ -103,8 +104,10 @@ class EtlDB(ClusterDBConnector):
     AUTH_ROLE = "etl-role"
 
 
-connector = EtlDB(database="etl")
+connector = EtlDB(database="etl", use_pooler=True)
 ```
+
+Pass `use_pooler=True` for transaction pooling. Add `data-cluster/postgres-client: "true"` to the pod template in the data science cluster. Omit the flag or set `use_pooler=False` to use the direct primary for session-level features such as `LISTEN` and advisory locks. A custom `target_resolver` takes precedence. Host connectors can use that resolver to target a pooler forwarded to a local port.
 
 The server address comes from `BAO_ADDR`, then `VAULT_ADDR`, and its CA file from `BAO_CACERT`, then `VAULT_CACERT`. With no CA file set, the system CAs are used. Postgres TLS follows libpq's own `PGSSLMODE` and `PGSSLROOTCERT` variables.
 

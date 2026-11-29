@@ -31,6 +31,29 @@ def test_cluster_get_target_returns_in_cluster_service(kube: FakeKube) -> None:
     kube.new_client_from_config.assert_not_called()
 
 
+def test_cluster_connector_can_select_pooler() -> None:
+    connector = ClusterDBConnector(use_pooler=True)
+    assert (connector.host, connector.port) == (
+        "postgres-pooler-rw.databases.svc.cluster.local",
+        5432,
+    )
+
+
+def test_custom_target_resolver_takes_precedence_over_pooler() -> None:
+    connector = ClusterDBConnector(
+        target_resolver=lambda: ("custom-db", 15432), use_pooler=True
+    )
+    assert (connector.host, connector.port) == ("custom-db", 15432)
+
+
+def test_admin_connector_defaults_to_direct_service() -> None:
+    connector = ClusterAdminDBConnector()
+    assert (connector.host, connector.port) == (
+        "postgres-cluster-rw.databases.svc.cluster.local",
+        5432,
+    )
+
+
 # --- ClusterDBConnector._get_credentials ---
 
 
