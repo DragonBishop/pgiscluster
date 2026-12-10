@@ -46,7 +46,7 @@ Each factory needs some cluster access. Its section under [Factories](#factories
 
 ## Querying
 
-`db_query(query_file=None, *, query=None, geom_col=None)` runs one SQL query and returns its rows as a DataFrame. Give exactly one of `query_file` or `query`. Giving both, or neither, raises `ValueError`.
+`db_query(query_file=None, *, query=None, params=None, geom_col=None)` runs one SQL query and returns its rows as a DataFrame. Give exactly one of `query_file` or `query`. Giving both, or neither, raises `ValueError`.
 
 To run SQL from a file, pass its path as the first argument.
 
@@ -60,11 +60,62 @@ To run a SQL string, pass it as `query`.
 df = connector.db_query(query="SELECT count(*) FROM places")
 ```
 
+### Pass values with `params`
+
+Put every value that comes from outside the query in `params`. That includes user input, pipeline arguments and file contents. In the query, mark each value's place with `%(name)s` and pass a dict.
+
+```python
+df = connector.db_query(
+    query="SELECT * FROM places WHERE name = %(name)s AND kind = %(kind)s",
+    params={"name": name, "kind": "park"},
+)
+```
+
+Positional `%s` markers take a tuple or list.
+
+```python
+df = connector.db_query(query="SELECT * FROM places WHERE id = %s", params=(place_id,))
+```
+
+`params` works the same with `query_file` and with `geom_col`.
+
+```python
+gdf = connector.db_query("queries/within.sql", params={"km": 5}, geom_col="geom")
+```
+
+psycopg sends the values to Postgres separately from the SQL text. Postgres treats each one as data, whatever characters it holds. A name such as `x'; DROP TABLE places; --` is matched as a name.
+
+Never build the query with an f-string, `%` or `.format()`. Each of those puts the value into the SQL text, where Postgres runs it as SQL.
+
+```python
+connector.db_query(query=f"SELECT * FROM places WHERE name = '{name}'")  # unsafe
+```
+
+Follow these rules when you write a query with `params`.
+
+- Write a literal `%` as `%%`, for example `LIKE 'park%%'`.
+- Leave the marker unquoted. Write `%(name)s` and psycopg adds the quoting.
+- For a pattern match, put the wildcards in the value, for example `WHERE name ILIKE %(pattern)s` with `{"pattern": f"%{term}%"}`.
+- For a list, use `= ANY(%(ids)s)` with a Python list, for example `{"ids": [1, 2, 3]}`.
+
+Markers stand for values only. A table or column name chosen at run time cannot be a parameter. Choose it from a fixed set of names in your code.
+
+```python
+COLUMNS = {"name", "kind"}
+if column not in COLUMNS:
+    raise ValueError(f"unknown column {column}")
+df = connector.db_query(query=f"SELECT {column} FROM places")
+```
+
+### Get a GeoDataFrame
+
 To get a GeoDataFrame, name the geometry column in `geom_col`. This needs the `geo` extra. Without it, `geom_col` raises `ImportError`.
 
 ```python
 gdf = connector.db_query(query="SELECT id, geom FROM places", geom_col="geom")
 ```
+
+### Use the engine directly
 
 `connector.engine` is a plain SQLAlchemy engine. Use it for anything `db_query` does not cover, such as writing a DataFrame back.
 

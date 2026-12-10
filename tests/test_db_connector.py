@@ -11,8 +11,19 @@ import pytest
 from pgiscluster import DBConnector
 
 
-class ConnectAttempted(Exception):
-    """Stops a connection attempt once the driver has been called."""
+class DriverReached(Exception):
+    """Stops a connection or query once it reaches the driver."""
+
+
+INJECTIONS = {
+    "tautology": "' OR '1'='1",
+    "stacked query": "x'; DROP TABLE places; --",
+    "union": "' UNION SELECT usename, passwd FROM pg_shadow --",
+    "comment truncation": "admin'--",
+    "dollar quoting": "$$; DROP TABLE places; $$",
+    "backslash escape": "\\'; DROP TABLE places; --",
+    "placeholder smuggling": "%(name)s",
+}
 
 
 @pytest.fixture
@@ -47,10 +58,10 @@ def test_engine_connect_passes_endpoint_and_credentials_to_driver(
 ) -> None:
     """when: the engine opens a connection
     then: the driver gets user, password, host, port and dbname"""
-    driver_connect = MagicMock(side_effect=ConnectAttempted)
+    driver_connect = MagicMock(side_effect=DriverReached)
     monkeypatch.setattr(connector.engine.dialect, "connect", driver_connect)
 
-    with pytest.raises(ConnectAttempted):
+    with pytest.raises(DriverReached):
         connector.engine.connect()
 
     expected = {
@@ -71,7 +82,7 @@ def test_db_query_without_geom_col_calls_read_sql(
     result = connector.db_query(query="SELECT 1")
 
     assert result is read_sql.return_value
-    read_sql.assert_called_once_with("SELECT 1", connector.engine)
+    read_sql.assert_called_once_with("SELECT 1", connector.engine, params=None)
     read_postgis.assert_not_called()
 
 
@@ -84,8 +95,47 @@ def test_db_query_with_geom_col_calls_read_postgis(
 
     assert result is read_postgis.return_value
     read_postgis.assert_called_once_with(
-        sql="SELECT 1", con=connector.engine, geom_col="geom"
+        sql="SELECT 1", con=connector.engine, geom_col="geom", params=None
     )
+
+
+@pytest.fixture
+def driver_sql(monkeypatch: pytest.MonkeyPatch, connector: DBConnector) -> MagicMock:
+    """Records the SQL text and parameters the readers hand to SQLAlchemy."""
+    connection = MagicMock()
+    connection.__enter__.return_value = connection
+    connection.exec_driver_sql.side_effect = DriverReached
+    monkeypatch.setattr(connector.engine, "connect", lambda: connection)
+    return connection.exec_driver_sql
+
+
+@pytest.mark.parametrize("geom_col", [None, "geom"], ids=["read_sql", "read_postgis"])
+@pytest.mark.parametrize("payload", INJECTIONS.values(), ids=INJECTIONS.keys())
+def test_db_query_sends_params_apart_from_the_sql_text(
+    connector: DBConnector, driver_sql: MagicMock, payload: str, geom_col: str | None
+) -> None:
+    """given: an injection payload passed in params
+    then: the SQL text reaches the driver unchanged and the payload travels
+    only as a bound parameter"""
+    query = "SELECT * FROM places WHERE name = %(name)s"
+
+    with pytest.raises(DriverReached):
+        connector.db_query(query=query, params={"name": payload}, geom_col=geom_col)
+
+    driver_sql.assert_called_once_with(query, {"name": payload})
+
+
+def test_db_query_sends_sequence_params_for_positional_placeholders(
+    connector: DBConnector, driver_sql: MagicMock
+) -> None:
+    """given: %s placeholders and a tuple of params
+    then: the driver gets the tuple as the query's parameters"""
+    query = "SELECT * FROM places WHERE name = %s AND kind = %s"
+
+    with pytest.raises(DriverReached):
+        connector.db_query(query=query, params=("x' OR '1'='1", "park"))
+
+    driver_sql.assert_called_once_with(query, ("x' OR '1'='1", "park"))
 
 
 def test_db_query_reads_sql_from_query_file(

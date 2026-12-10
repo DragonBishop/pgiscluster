@@ -13,7 +13,7 @@ the engine opens a new connection. The factories wire the built-in components:
 
 import base64
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -29,6 +29,7 @@ POOLER_HOST = "postgres-pooler-rw.databases.svc.cluster.local"
 
 EndpointSource = Callable[[], tuple[str, int]]
 CredentialSource = Callable[[], tuple[str, str]]
+Params = Mapping[str, Any] | Sequence[Any]
 
 
 class DBConnector:
@@ -71,13 +72,16 @@ class DBConnector:
         query_file: str | Path | None = None,
         *,
         query: str | None = None,
+        params: Params | None = None,
         geom_col: str | None = None,
     ) -> pd.DataFrame:
         """Runs a SQL query and returns the rows as a DataFrame.
 
         Give exactly one of query_file (a path to a .sql file) or query (a SQL
-        string). Give geom_col to decode that geometry column into a
-        GeoDataFrame, which needs the geo extra.
+        string). Put each value in params and mark its place in the query with
+        %(name)s for a dict or %s for a sequence. The driver sends the values
+        separately from the SQL text. Give geom_col to decode that geometry
+        column into a GeoDataFrame, which needs the geo extra.
         """
         if query is not None and query_file is None:
             sql_text = query
@@ -86,11 +90,13 @@ class DBConnector:
         else:
             raise ValueError("give exactly one of query_file or query")
         if geom_col is None:
-            return pd.read_sql(sql_text, self.engine)
-        return _read_postgis(sql_text, self.engine, geom_col)
+            return pd.read_sql(sql_text, self.engine, params=params)
+        return _read_postgis(sql_text, self.engine, params, geom_col)
 
 
-def _read_postgis(sql_text: str, engine: sql.Engine, geom_col: str) -> pd.DataFrame:
+def _read_postgis(
+    sql_text: str, engine: sql.Engine, params: Params | None, geom_col: str
+) -> pd.DataFrame:
     """Returns the query's rows as a GeoDataFrame with geom_col decoded."""
     try:
         import geopandas as gpd  # optional extra
@@ -98,7 +104,7 @@ def _read_postgis(sql_text: str, engine: sql.Engine, geom_col: str) -> pd.DataFr
         raise ImportError(
             "geom_col needs geopandas. Install pgiscluster[geo]."
         ) from error
-    return gpd.read_postgis(sql=sql_text, con=engine, geom_col=geom_col)
+    return gpd.read_postgis(sql=sql_text, con=engine, geom_col=geom_col, params=params)
 
 
 def incluster_client() -> k8s.client.ApiClient:
