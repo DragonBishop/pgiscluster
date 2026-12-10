@@ -1,24 +1,20 @@
-"""Connectors that resolve a PostGIS address and fresh credentials at runtime.
+"""Connectors that resolve a PostGIS endpoint and fresh credentials at runtime.
 
-Each connector answers two questions, where is the database and who logs in,
-through two methods its subclasses fill in:
+A DBConnector takes two callables. Its endpoint source returns (host, port) once,
+at construction. Its credential source returns (username, password) each time
+the engine opens a new connection. The factories wire the built-in components:
 
-    _get_target         -> (host, port), resolved once at construction
-    _get_credentials    -> (username, password), fetched on every new connection
-
-                        _get_target                  _get_credentials
-    HostDBConnector     RedirectPolicyEndpoint       VaultCredentials
-    HostAdminDBConnector     (inherited)             SecretCredentials
-    ClusterDBConnector  ServiceEndpoint              VaultCredentials
-    ClusterAdminDBConnector  (inherited)             SecretCredentials, in-cluster
+    factory                  endpoint source         credential source
+    host_connector           RedirectPolicyEndpoint  VaultCredentials(ServiceAccountToken)
+    host_admin_connector     RedirectPolicyEndpoint  SecretCredentials
+    cluster_connector        ServiceEndpoint         VaultCredentials(ProjectedToken)
+    cluster_admin_connector  ServiceEndpoint         SecretCredentials
 """
 
 import base64
 import os
-from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass
-from functools import cached_property
 from pathlib import Path
 from typing import Any
 
@@ -32,40 +28,35 @@ from sqlalchemy import event
 HOST = "postgres-cluster-rw.databases.svc.cluster.local"
 POOLER_HOST = "postgres-pooler-rw.databases.svc.cluster.local"
 
+EndpointSource = Callable[[], tuple[str, int]]
+CredentialSource = Callable[[], tuple[str, str]]
 
-class DBConnector(ABC):
+
+class DBConnector:
     """Connects to a PostgreSQL database and queries it.
 
-    The engine's URL holds no address or login. Both are filled in each time
-    SQLAlchemy opens a new connection, so a rotated password reaches the next
-    connection without rebuilding the engine."""
+    Each time the engine opens a connection, the connector hands the driver the
+    endpoint and a fresh login. A rotated password reaches the next connection
+    on the same engine."""
 
     def __init__(
         self,
+        endpoint: EndpointSource,
+        credentials: CredentialSource,
         database: str = "data_science",
-        target_resolver: Callable[[], tuple[str, int]] | None = None,
     ) -> None:
         self.database = database
-        self.host, self.port = (target_resolver or self._get_target)()
+        self.credentials = credentials
+        self.host, self.port = endpoint()
         self.engine = self._create_engine()
 
-    @abstractmethod
-    def _get_target(self) -> tuple[str, int]:
-        """Returns the (host, port) to connect to."""
-        raise NotImplementedError
-
-    @abstractmethod
-    def _get_credentials(self) -> tuple[str, str]:
-        """Returns a fresh (username, password) pair."""
-        raise NotImplementedError
-
     def _create_engine(self) -> sql.Engine:
-        """Returns an engine that fills in the address and login per connection."""
+        """Returns an engine that fills in the endpoint and login per connection."""
         engine = sql.create_engine("postgresql+psycopg://")
 
         @event.listens_for(engine, "do_connect")
         def _inject_credentials(dialect, conn_rec, cargs, cparams) -> None:
-            username, password = self._get_credentials()
+            username, password = self.credentials()
             cparams.update(
                 user=username,
                 password=password,
@@ -82,12 +73,12 @@ class DBConnector(ABC):
         *,
         query: str | None = None,
         geom_col: str | None = None,
-    ) -> pd.DataFrame | gpd.GeoDataFrame:
-        """Runs a SQL query against the database, returning a DataFrame.
+    ) -> pd.DataFrame:
+        """Runs a SQL query and returns the rows as a DataFrame.
 
-        Give exactly one of query_file (a path to a .sql file) or query (a
-        literal SQL string). Give geom_col to decode that geometry column and
-        get a GeoDataFrame. Leave it out to get a plain DataFrame.
+        Give exactly one of query_file (a path to a .sql file) or query (a SQL
+        string). Give geom_col to decode that geometry column into a
+        GeoDataFrame.
         """
         if query is not None and query_file is None:
             sql_text = query
@@ -98,6 +89,15 @@ class DBConnector(ABC):
         if geom_col is None:
             return pd.read_sql(sql_text, self.engine)
         return gpd.read_postgis(sql=sql_text, con=self.engine, geom_col=geom_col)
+
+
+def incluster_client() -> k8s.client.ApiClient:
+    """Returns a new client for the pod's in-cluster config.
+
+    The process-wide default configuration stays untouched."""
+    configuration = k8s.client.Configuration()
+    k8s.config.load_incluster_config(client_configuration=configuration)
+    return k8s.client.ApiClient(configuration)
 
 
 @dataclass(frozen=True)
@@ -145,15 +145,6 @@ class RedirectPolicyEndpoint:
             )
         address_matcher = policies[0]["spec"]["redirectFrontend"]["addressMatcher"]
         return (address_matcher["ip"], int(address_matcher["toPorts"][0]["port"]))
-
-
-def incluster_client() -> k8s.client.ApiClient:
-    """Returns a new client for the pod's in-cluster config.
-
-    The process-wide default configuration stays untouched."""
-    configuration = k8s.client.Configuration()
-    k8s.config.load_incluster_config(client_configuration=configuration)
-    return k8s.client.ApiClient(configuration)
 
 
 @dataclass(frozen=True)
@@ -277,94 +268,66 @@ class SecretCredentials:
         return (username, password)
 
 
-class HostDBConnector(DBConnector):
-    """Connects to the database from outside the cluster, through the current
-    kubeconfig context, using short-lived credentials from Vault's local redirect."""
+def host_connector(
+    database: str = "data_science", endpoint: EndpointSource | None = None
+) -> DBConnector:
+    """Returns a connector for a workstation that logs in through Vault.
 
-    @cached_property
-    def _api_client(self) -> k8s.client.ApiClient:
-        """Returns this connector's own client for the current kubeconfig context,
-        leaving the process-wide default configuration untouched."""
-        return k8s.config.new_client_from_config()
-
-    def _get_target(self) -> tuple[str, int]:
-        """Returns the endpoint of the cluster's Cilium local redirect policy."""
-        return RedirectPolicyEndpoint(self._api_client)()
-
-    def _get_credentials(self) -> tuple[str, str]:
-        """Returns a fresh (username, password) pair from Vault."""
-        return VaultCredentials(
-            ServiceAccountToken(self._api_client),
-            auth_role="databases-role",
-            default_url="https://127.0.0.1:8210",
-        )()
+    The current kubeconfig context finds the database and requests the token
+    for each Vault login. Vault defaults to its local redirect."""
+    api_client = k8s.config.new_client_from_config()
+    credentials = VaultCredentials(
+        ServiceAccountToken(api_client),
+        auth_role="databases-role",
+        default_url="https://127.0.0.1:8210",
+    )
+    return DBConnector(
+        endpoint or RedirectPolicyEndpoint(api_client), credentials, database
+    )
 
 
-class HostAdminDBConnector(HostDBConnector):
-    """Connects to the database from outside the cluster using the Postgres
-    superuser credential, for schema/DDL changes rather than routine queries.
-
-    Unlike HostDBConnector's dynamic lease, this credential is static
-    (doesn't expire or rotate) and unscoped to a single database — it's the
-    same credential CloudNativePG itself uses for cluster bootstrap and
-    reconciliation. Use deliberately, not as a default."""
-
-    def _get_credentials(self) -> tuple[str, str]:
-        """Returns the (username, password) pair decoded from the superuser Secret."""
-        return SecretCredentials(self._api_client)()
+def host_admin_connector(
+    database: str = "data_science", endpoint: EndpointSource | None = None
+) -> DBConnector:
+    """Returns a connector for a workstation that logs in as the Postgres superuser."""
+    api_client = k8s.config.new_client_from_config()
+    return DBConnector(
+        endpoint or RedirectPolicyEndpoint(api_client),
+        SecretCredentials(api_client),
+        database,
+    )
 
 
-class ClusterDBConnector(DBConnector):
-    """Connects to the database from inside a pod, using short-lived
-    credentials generated by OpenBao or Vault on every new connection.
+def cluster_connector(
+    database: str = "data_science",
+    endpoint: EndpointSource | None = None,
+    *,
+    auth_role: str = "databases-role",
+    use_pooler: bool = False,
+) -> DBConnector:
+    """Returns a connector for a pod that logs in through Vault as auth_role.
 
-    Logs in with Kubernetes auth as AUTH_ROLE, sending the projected service
-    account token at TOKEN_PATH, then reads database/creds/ds-app-role.
-    The server address comes from BAO_ADDR, then VAULT_ADDR, and its CA file
-    from BAO_CACERT, then VAULT_CACERT. Leases are not revoked; each ends at
-    its TTL."""
-
-    AUTH_ROLE: str | None = None
-    TOKEN_PATH: str = "/var/run/secrets/openbao/token"
-
-    def __init__(
-        self,
-        database: str = "data_science",
-        target_resolver: Callable[[], tuple[str, int]] | None = None,
-        *,
-        use_pooler: bool = False,
-    ) -> None:
-        """Selects the direct or pooled Service, unless a resolver is supplied."""
-        self._use_pooler = use_pooler
-        super().__init__(database, target_resolver)
-
-    def _get_target(self) -> tuple[str, int]:
-        """Returns the selected in-cluster read-write Service endpoint."""
-        return ServiceEndpoint(POOLER_HOST if self._use_pooler else HOST)()
-
-    def _get_credentials(self) -> tuple[str, str]:
-        """Returns a fresh (username, password) pair from Vault."""
-        if self.AUTH_ROLE is None:
-            raise RuntimeError(
-                "set AUTH_ROLE to the Kubernetes auth role this pod logs in as"
-            )
-        return VaultCredentials(ProjectedToken(self.TOKEN_PATH), self.AUTH_ROLE)()
+    The pod's projected token authenticates each Vault login."""
+    credentials = VaultCredentials(ProjectedToken(), auth_role)
+    return DBConnector(endpoint or _service_endpoint(use_pooler), credentials, database)
 
 
-class ClusterAdminDBConnector(ClusterDBConnector):
-    """Connects to the database from inside a pod using the Postgres superuser
-    credential, for schema/DDL changes rather than routine queries.
+def cluster_admin_connector(
+    database: str = "data_science",
+    endpoint: EndpointSource | None = None,
+    *,
+    use_pooler: bool = False,
+) -> DBConnector:
+    """Returns a connector for a pod that logs in as the Postgres superuser.
 
-    Reads the same Secret as HostAdminDBConnector through the pod's in-cluster
-    config, so the pod's ServiceAccount needs get on that Secret. The credential
-    doesn't expire and isn't scoped to one database. Use deliberately, not as a
-    default."""
+    The pod's in-cluster config reads the superuser Secret."""
+    return DBConnector(
+        endpoint or _service_endpoint(use_pooler),
+        SecretCredentials(incluster_client()),
+        database,
+    )
 
-    @cached_property
-    def _api_client(self) -> k8s.client.ApiClient:
-        """Returns this connector's own client for the pod's in-cluster config."""
-        return incluster_client()
 
-    def _get_credentials(self) -> tuple[str, str]:
-        """Returns the (username, password) pair decoded from the superuser Secret."""
-        return SecretCredentials(self._api_client)()
+def _service_endpoint(use_pooler: bool) -> ServiceEndpoint:
+    """Returns the in-cluster read-write Service, direct or pooled."""
+    return ServiceEndpoint(POOLER_HOST if use_pooler else HOST)

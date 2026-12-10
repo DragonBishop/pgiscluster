@@ -1,31 +1,41 @@
-"""Module for pgiscluster."""
+"""Connect to a PostGIS database with an endpoint and credentials resolved at runtime."""
 
 from pgiscluster.connector import (
-    ClusterAdminDBConnector,
-    ClusterDBConnector,
-    HostAdminDBConnector,
-    HostDBConnector,
+    HOST,
+    POOLER_HOST,
+    CredentialSource,
+    DBConnector,
+    EndpointSource,
     ProjectedToken,
     RedirectPolicyEndpoint,
     SecretCredentials,
     ServiceAccountToken,
     ServiceEndpoint,
     VaultCredentials,
+    cluster_admin_connector,
+    cluster_connector,
+    host_admin_connector,
+    host_connector,
     incluster_client,
 )
 
 __version__ = "0.5.1"
 
 __all__ = [
-    "ClusterAdminDBConnector",
-    "ClusterDBConnector",
-    "HostAdminDBConnector",
-    "HostDBConnector",
+    "HOST",
+    "POOLER_HOST",
+    "CredentialSource",
+    "DBConnector",
+    "EndpointSource",
     "ProjectedToken",
     "RedirectPolicyEndpoint",
     "SecretCredentials",
     "ServiceAccountToken",
     "ServiceEndpoint",
     "VaultCredentials",
+    "cluster_admin_connector",
+    "cluster_connector",
+    "host_admin_connector",
+    "host_connector",
     "incluster_client",
 ]
