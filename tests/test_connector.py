@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import geopandas as gpd
+import pandas as pd
 import pytest
 
 from pgiscluster import HostAdminDBConnector, HostDBConnector
@@ -294,6 +295,27 @@ def test_db_query_calls_read_postgis_with_given_args(
     read_postgis.assert_called_once_with(
         sql="SELECT 1", con=connector.engine, geom_col="geom"
     )
+
+
+@pytest.fixture
+def read_sql(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+    fake = MagicMock(return_value=pd.DataFrame())
+    monkeypatch.setattr(pd, "read_sql", fake)
+    return fake
+
+
+def test_db_query_without_geom_col_calls_read_sql(
+    kube: FakeKube, read_sql: MagicMock, read_postgis: MagicMock
+) -> None:
+    """when: db_query(query=...) is called without geom_col
+    then: read_sql gets that query and the engine, and read_postgis is not called"""
+    connector = HostDBConnector(target_resolver=static_target)
+
+    result = connector.db_query(query="SELECT 1")
+
+    assert result is read_sql.return_value
+    read_sql.assert_called_once_with("SELECT 1", connector.engine)
+    read_postgis.assert_not_called()
 
 
 def test_db_query_reads_sql_from_query_file(

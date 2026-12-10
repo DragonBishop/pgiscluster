@@ -24,6 +24,7 @@ from typing import Any
 import geopandas as gpd
 import hvac
 import kubernetes as k8s
+import pandas as pd
 import sqlalchemy as sql
 from sqlalchemy import event
 
@@ -130,12 +131,13 @@ class DBConnector(ABC):
         query_file: str | Path | None = None,
         *,
         query: str | None = None,
-        geom_col: str,
-    ) -> gpd.GeoDataFrame:
-        """Runs a SQL query against the PostGIS database, returning a GeoDataFrame.
+        geom_col: str | None = None,
+    ) -> pd.DataFrame | gpd.GeoDataFrame:
+        """Runs a SQL query against the database, returning a DataFrame.
 
         Give exactly one of query_file (a path to a .sql file) or query (a
-        literal SQL string). geom_col names the one geometry column to decode.
+        literal SQL string). Give geom_col to decode that geometry column and
+        get a GeoDataFrame. Leave it out to get a plain DataFrame.
         """
         if query is not None and query_file is None:
             sql_text = query
@@ -143,6 +145,8 @@ class DBConnector(ABC):
             sql_text = Path(query_file).read_text()
         else:
             raise ValueError("give exactly one of query_file or query")
+        if geom_col is None:
+            return pd.read_sql(sql_text, self.engine)
         return gpd.read_postgis(sql=sql_text, con=self.engine, geom_col=geom_col)
 
 
