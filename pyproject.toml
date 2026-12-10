@@ -1,6 +1,6 @@
 [project]
 name = "pgiscluster"
-description = "Python classes intended to orchestrate Extract, Transform, & Load (ETL) Data Pipelines and Machine Learning (ML) tasks."
+description = "Connect to a PostGIS database with an endpoint and credentials resolved at runtime."
 readme = "README.md"
 requires-python = ">=3.11"
 authors = [{ name = "DragonBishop", email = "276789280+DragonBishop@users.noreply.github.com" }]
@@ -14,11 +14,10 @@ classifiers = [
   "Programming Language :: Python :: 3.14",
 ]
 dependencies = [
-  "geopandas>=1.1.4",
-  "hvac>=2.4.0",
   "kubernetes>=37.0.0",
   "pandas>=3.0.5",
   "psycopg[binary]>=3.3.4",
+  "requests>=2.34.2",
   "sqlalchemy>=2.0.52",
 ]
 dynamic = ["version"]
@@ -40,6 +39,9 @@ ml = [
   "mlflow>=3.16.0",
   "pgiscluster[common]",
 ]
+geo = [
+  "geopandas>=1.1.4",
+]
 
 [dependency-groups]
 dev = [
@@ -54,6 +56,10 @@ lint = [
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+addopts = "-m 'not integration'"
+markers = ["integration: needs a live cluster through the current kubeconfig context"]
 
 [tool.coverage.report]
 exclude_also = [
