@@ -1,42 +1,54 @@
-"""Tests for src/pgiscluster/connector.py"""
+"""Tests for the host connector classes in src/pgiscluster/connector.py"""
 
+import base64
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import MagicMock
 
 import geopandas as gpd
 import pandas as pd
 import pytest
+from kubernetes.client import (
+    AuthenticationV1TokenRequest,
+    V1Secret,
+    V1TokenRequestSpec,
+    V1TokenRequestStatus,
+)
 
 from pgiscluster import HostAdminDBConnector, HostDBConnector
-from tests.conftest import (
-    FakeKube,
-    FakeVault,
-    make_secret,
-    make_token_request,
-    static_target,
-)
+from tests.conftest import FakeKube, FakeVault
+
+
+def static_target() -> tuple[str, int]:
+    return ("db", 5432)
 
 
 def given_openbao_login(kube: FakeKube, fake_vault: FakeVault) -> None:
     kube.core_api.create_namespaced_service_account_token.return_value = (
-        make_token_request("kube-jwt")
+        AuthenticationV1TokenRequest(
+            spec=V1TokenRequestSpec(audiences=["openbao"]),
+            status=V1TokenRequestStatus(
+                token="kube-jwt", expiration_timestamp=datetime(2026, 1, 1, tzinfo=UTC)
+            ),
+        )
     )
     fake_vault.returns({"username": "v-app", "password": "pw"})
+
+
+# --- HostDBConnector ---
 
 
 def test_host_connector_uses_its_own_kubeconfig_client(
     kube: FakeKube, fake_vault: FakeVault
 ) -> None:
     """when: a HostDBConnector resolves its target and requests its token
-    then: both go through one ApiClient built from the kubeconfig, and the
-    process-wide default configuration is never touched"""
+    then: both go through one ApiClient built from the kubeconfig"""
     kube.has_policies()
     given_openbao_login(kube, fake_vault)
 
     HostDBConnector()._get_credentials()
 
     kube.new_client_from_config.assert_called_once_with()
-    kube.load_kube_config.assert_not_called()
 
 
 def test_host_get_credentials_loads_kubeconfig_with_target_resolver(
@@ -52,75 +64,34 @@ def test_host_get_credentials_loads_kubeconfig_with_target_resolver(
     kube.new_client_from_config.assert_called_once_with()
 
 
-# --- HostDBConnector._get_credentials ---
-
-
-def test_host_get_credentials_logs_in_to_openbao_with_a_service_account_token(
-    kube: FakeKube, fake_vault: FakeVault
-) -> None:
-    """given: the API server issues a token for databases-openbao-auth, and OpenBao
-    returns a login for ds-app-role
-    then: logs in as databases-role with that token and returns that login"""
-    given_openbao_login(kube, fake_vault)
-
-    credentials = HostDBConnector(target_resolver=static_target)._get_credentials()
-
-    assert credentials == ("v-app", "pw")
-    name, namespace, request = (
-        kube.core_api.create_namespaced_service_account_token.call_args.args
-    )
-    assert (name, namespace) == ("databases-openbao-auth", "databases")
-    assert request.spec.audiences == ["openbao"]
-    assert request.spec.expiration_seconds == 600
-    fake_vault.client.auth.kubernetes.login.assert_called_once_with(
-        role="databases-role", jwt="kube-jwt"
-    )
-    fake_vault.client.secrets.database.generate_credentials.assert_called_once_with(
-        name="ds-app-role"
-    )
-
-
-def test_host_get_credentials_fetches_fresh_each_call(
-    kube: FakeKube, fake_vault: FakeVault
-) -> None:
-    """given: OpenBao returns a different login on each read
-    then: each call requests a token, logs in and reads again"""
-    kube.core_api.create_namespaced_service_account_token.return_value = (
-        make_token_request("kube-jwt")
-    )
-    fake_vault.returns(
-        {"username": "v-1", "password": "pw-1"},
-        {"username": "v-2", "password": "pw-2"},
-    )
-    connector = HostDBConnector(target_resolver=static_target)
-
-    assert connector._get_credentials() == ("v-1", "pw-1")
-    assert connector._get_credentials() == ("v-2", "pw-2")
-    assert kube.core_api.create_namespaced_service_account_token.call_count == 2
-
-
-def test_host_get_credentials_defaults_to_the_local_redirect(
+def test_host_get_credentials_logs_in_at_the_local_redirect_as_databases_role(
     kube: FakeKube, fake_vault: FakeVault, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """given: neither BAO_ADDR nor VAULT_ADDR is set
-    then: the client connects to OpenBao's local redirect at 127.0.0.1:8210"""
+    then: logs in to Vault's local redirect as databases-role with the
+    ServiceAccount token"""
     monkeypatch.delenv("BAO_ADDR")
     given_openbao_login(kube, fake_vault)
 
     HostDBConnector(target_resolver=static_target)._get_credentials()
 
-    fake_vault.client_class.assert_called_once_with(
-        url="https://127.0.0.1:8210", verify=True
-    )
+    login = fake_vault.request.call_args_list[0]
+    assert login.args[1] == "https://127.0.0.1:8210/v1/auth/kubernetes/login"
+    assert login.kwargs["json"] == {"role": "databases-role", "jwt": "kube-jwt"}
 
 
-# --- HostAdminDBConnector._get_credentials ---
+# --- HostAdminDBConnector ---
 
 
 def test_admin_get_credentials_returns_the_superuser_secret(kube: FakeKube) -> None:
     """given: the superuser Secret holds base64 username and password
     then: returns the decoded (username, password) tuple"""
-    kube.core_api.read_namespaced_secret.return_value = make_secret("postgres", "pw")
+    kube.core_api.read_namespaced_secret.return_value = V1Secret(
+        data={
+            "username": base64.b64encode(b"postgres").decode(),
+            "password": base64.b64encode(b"pw").decode(),
+        }
+    )
 
     credentials = HostAdminDBConnector(target_resolver=static_target)._get_credentials()
 

@@ -10,6 +10,7 @@ from pgiscluster.connector import (
     SecretCredentials,
     ServiceAccountToken,
     ServiceEndpoint,
+    VaultCredentials,
     incluster_client,
 )
 
@@ -25,5 +26,6 @@ __all__ = [
     "SecretCredentials",
     "ServiceAccountToken",
     "ServiceEndpoint",
+    "VaultCredentials",
     "incluster_client",
 ]
