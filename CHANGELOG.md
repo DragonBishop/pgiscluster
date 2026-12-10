@@ -1,3 +1,25 @@
+## [0.6.0](https://github.com/DragonBishop/pgiscluster/compare/v0.5.1...v0.6.0) - 2026-12-10
+
+### 🚀 Features
+
+- *(connector)* Return a plain DataFrame when db_query gets no geom_col ([eb40e76](https://github.com/DragonBishop/pgiscluster/commit/eb40e7621fc9084d026afbae6621be044d914201))
+- *(connector)* Bind query values through db_query params ([5a36fa5](https://github.com/DragonBishop/pgiscluster/commit/5a36fa521bad56505fd3b5878fd9dd145f2d7c1d))
+
+### 📚 Documentation
+
+- Rewrite the README as a step-by-step guide ([36f769a](https://github.com/DragonBishop/pgiscluster/commit/36f769af0e6e436ab3ae149d57febcf1287e6644))
+
+### ♻️ Refactor
+
+- *(connector)* Extract endpoint sources from the connector classes ([e62f511](https://github.com/DragonBishop/pgiscluster/commit/e62f511f4cc7f0d149049de465ce84b5e76ba959))
+- *(connector)* Extract token and Secret credential sources from the connector classes ([847f1f3](https://github.com/DragonBishop/pgiscluster/commit/847f1f33e722400499a458c24e7dc7993923d4e9))
+- *(connector)* Extract VaultCredentials and call the Vault API with requests ([1b47647](https://github.com/DragonBishop/pgiscluster/commit/1b476472640086d099a65a312e66991a073166fc))
+- *(connector)* [**breaking**] Compose DBConnector from sources and replace the classes with factories ([a436d69](https://github.com/DragonBishop/pgiscluster/commit/a436d69b2b923af980dbbb0f60c716e20471d19f))
+
+### ⚙️ Miscellaneous Tasks
+
+- *(deps)* [**breaking**] Drop hvac and make geopandas an optional geo extra ([2a2b469](https://github.com/DragonBishop/pgiscluster/commit/2a2b46943855f50ed7a81328dbda1a90505030dc))
+
 ## [0.5.1](https://github.com/DragonBishop/pgiscluster/compare/v0.5.0...v0.5.1) - 2026-11-29
 
 ### 🚀 Features
