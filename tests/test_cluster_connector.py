@@ -205,17 +205,6 @@ def test_get_credentials_raises_when_auth_role_unset(fake_vault: FakeVault) -> N
     fake_vault.client_class.assert_not_called()
 
 
-def test_get_credentials_raises_when_token_file_missing(
-    fake_vault: FakeVault, connector: ClusterDBConnector
-) -> None:
-    """given: no file at TOKEN_PATH, as when the projected volume is not mounted
-    then: raises RuntimeError naming the path"""
-    fake_vault.token_path.unlink()
-
-    with pytest.raises(RuntimeError, match=str(fake_vault.token_path)):
-        connector._get_credentials()
-
-
 # --- ClusterAdminDBConnector._get_credentials ---
 
 

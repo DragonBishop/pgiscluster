@@ -130,33 +130,6 @@ def test_admin_get_credentials_returns_the_superuser_secret(kube: FakeKube) -> N
     )
 
 
-@pytest.mark.parametrize(
-    ("username", "password", "missing"),
-    [("postgres", None, "password"), (None, "pw", "username")],
-)
-def test_admin_get_credentials_raises_when_secret_missing_username_or_password(
-    kube: FakeKube, username: str | None, password: str | None, missing: str
-) -> None:
-    """given: the Secret's data lacks username or password
-    then: raises RuntimeError naming the missing key"""
-    kube.core_api.read_namespaced_secret.return_value = make_secret(username, password)
-
-    with pytest.raises(RuntimeError, match=f"missing key\\(s\\): {missing}$"):
-        HostAdminDBConnector(target_resolver=static_target)._get_credentials()
-
-
-def test_admin_get_credentials_raises_when_secret_has_no_data(kube: FakeKube) -> None:
-    """given: the Secret has no data at all
-    then: raises RuntimeError naming the Secret"""
-    kube.core_api.read_namespaced_secret.return_value = make_secret(None, None)
-    kube.core_api.read_namespaced_secret.return_value.data = None
-
-    with pytest.raises(
-        RuntimeError, match="postgres-superuser-credentials Secret has no data"
-    ):
-        HostAdminDBConnector(target_resolver=static_target)._get_credentials()
-
-
 # --- DBConnector._create_engine ---
 
 

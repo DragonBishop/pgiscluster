@@ -8,9 +8,9 @@ through two methods its subclasses fill in:
 
                         _get_target                  _get_credentials
     HostDBConnector     RedirectPolicyEndpoint       OpenBao database/creds
-    HostAdminDBConnector     (inherited)             superuser Secret
+    HostAdminDBConnector     (inherited)             SecretCredentials
     ClusterDBConnector  ServiceEndpoint              OpenBao database/creds
-    ClusterAdminDBConnector  (inherited)             superuser Secret, in-cluster
+    ClusterAdminDBConnector  (inherited)             SecretCredentials, in-cluster
 """
 
 import base64
@@ -64,18 +64,6 @@ def _generated_credentials(client: hvac.Client, database_role: str) -> tuple[str
     if not isinstance(data, dict):
         raise TypeError(f"expected a data mapping from database/creds/{database_role}")
     return _username_password(data, f"database/creds/{database_role} response")
-
-
-def _secret_credentials(
-    api_client: k8s.client.ApiClient, name: str, namespace: str
-) -> tuple[str, str]:
-    """Returns the decoded (username, password) from the Secret name in namespace."""
-    secret = k8s.client.CoreV1Api(api_client).read_namespaced_secret(name, namespace)
-    if secret.data is None:
-        raise RuntimeError(f"{name} Secret has no data")
-    encoded = _username_password(secret.data, f"{name} Secret")
-    username, password = (base64.b64decode(value).decode() for value in encoded)
-    return (username, password)
 
 
 def _username_password(data: Mapping[str, Any], source: str) -> tuple[Any, Any]:
@@ -200,21 +188,92 @@ class RedirectPolicyEndpoint:
         return (address_matcher["ip"], int(address_matcher["toPorts"][0]["port"]))
 
 
+def incluster_client() -> k8s.client.ApiClient:
+    """Returns a new client for the pod's in-cluster config.
+
+    The process-wide default configuration stays untouched."""
+    configuration = k8s.client.Configuration()
+    k8s.config.load_incluster_config(client_configuration=configuration)
+    return k8s.client.ApiClient(configuration)
+
+
+@dataclass(frozen=True)
+class ServiceAccountToken:
+    """Returns a new short-lived token for a ServiceAccount, through api_client."""
+
+    api_client: k8s.client.ApiClient
+    name: str = "databases-openbao-auth"
+    namespace: str = "databases"
+    audience: str = "openbao"
+    seconds: int = 600
+
+    def __call__(self) -> str:
+        request = k8s.client.AuthenticationV1TokenRequest(
+            spec=k8s.client.V1TokenRequestSpec(
+                audiences=[self.audience], expiration_seconds=self.seconds
+            )
+        )
+        response = k8s.client.CoreV1Api(
+            self.api_client
+        ).create_namespaced_service_account_token(self.name, self.namespace, request)
+        if response.status is None or response.status.token is None:
+            raise RuntimeError(f"token request for {self.name} returned no token")
+        return response.status.token
+
+
+@dataclass(frozen=True)
+class ProjectedToken:
+    """Returns the service account token projected into the pod at path."""
+
+    path: str = "/var/run/secrets/openbao/token"
+
+    def __call__(self) -> str:
+        try:
+            return Path(self.path).read_text().strip()
+        except FileNotFoundError as error:
+            raise RuntimeError(
+                f"no service account token at {self.path}. "
+                "Mount a projected token there or pass its path."
+            ) from error
+
+
+@dataclass(frozen=True)
+class SecretCredentials:
+    """Returns the decoded username and password in a Kubernetes Secret.
+
+    The default is the Postgres superuser Secret. That credential does not
+    expire and reaches every database. Use it for schema changes only."""
+
+    api_client: k8s.client.ApiClient
+    name: str = "postgres-superuser-credentials"
+    namespace: str = "databases"
+
+    def __call__(self) -> tuple[str, str]:
+        secret = k8s.client.CoreV1Api(self.api_client).read_namespaced_secret(
+            self.name, self.namespace
+        )
+        data = secret.data or {}
+        if not {"username", "password"} <= data.keys():
+            raise RuntimeError(
+                f"{self.name} Secret does not hold a username and password"
+            )
+        username, password = (
+            base64.b64decode(data[key]).decode() for key in ("username", "password")
+        )
+        return (username, password)
+
+
 class HostDBConnector(DBConnector):
     """Connects to the database from outside the cluster, through the current
     kubeconfig context, using short-lived credentials from OpenBao.
 
-    Requests a token for SERVICE_ACCOUNT through the kubeconfig, logs in to
+    Requests a ServiceAccountToken through the kubeconfig, logs in to
     OpenBao with Kubernetes auth as AUTH_ROLE through its local redirect at
     BAO_URL, then reads database/creds/DATABASE_ROLE. BAO_ADDR or VAULT_ADDR
     overrides BAO_URL, and BAO_CACERT or VAULT_CACERT names OpenBao's CA file."""
 
     BAO_URL: str = "https://127.0.0.1:8210"
     AUTH_ROLE: str = "databases-role"
-    SERVICE_ACCOUNT: str = "databases-openbao-auth"
-    SERVICE_ACCOUNT_NAMESPACE: str = "databases"
-    TOKEN_AUDIENCE: str = "openbao"
-    TOKEN_SECONDS: int = 600
     DATABASE_ROLE: str = "ds-app-role"
 
     @cached_property
@@ -229,24 +288,9 @@ class HostDBConnector(DBConnector):
 
     def _get_credentials(self) -> tuple[str, str]:
         """Returns a fresh (username, password) pair from OpenBao."""
-        client = _logged_in_client(
-            self.AUTH_ROLE, self._service_account_token(), self.BAO_URL
-        )
+        token = ServiceAccountToken(self._api_client)()
+        client = _logged_in_client(self.AUTH_ROLE, token, self.BAO_URL)
         return _generated_credentials(client, self.DATABASE_ROLE)
-
-    def _service_account_token(self) -> str:
-        """Returns a short-lived token for SERVICE_ACCOUNT, requested through the kubeconfig."""
-        request = k8s.client.AuthenticationV1TokenRequest(
-            spec=k8s.client.V1TokenRequestSpec(
-                audiences=[self.TOKEN_AUDIENCE], expiration_seconds=self.TOKEN_SECONDS
-            )
-        )
-        response = k8s.client.CoreV1Api(
-            self._api_client
-        ).create_namespaced_service_account_token(
-            self.SERVICE_ACCOUNT, self.SERVICE_ACCOUNT_NAMESPACE, request
-        )
-        return response.status.token
 
 
 class HostAdminDBConnector(HostDBConnector):
@@ -258,14 +302,9 @@ class HostAdminDBConnector(HostDBConnector):
     same credential CloudNativePG itself uses for cluster bootstrap and
     reconciliation. Use deliberately, not as a default."""
 
-    SECRET_NAME: str = "postgres-superuser-credentials"
-    SECRET_NAMESPACE: str = "databases"
-
     def _get_credentials(self) -> tuple[str, str]:
         """Returns the (username, password) pair decoded from the superuser Secret."""
-        return _secret_credentials(
-            self._api_client, self.SECRET_NAME, self.SECRET_NAMESPACE
-        )
+        return SecretCredentials(self._api_client)()
 
 
 class ClusterDBConnector(DBConnector):
@@ -307,14 +346,7 @@ class ClusterDBConnector(DBConnector):
             raise RuntimeError(
                 "set AUTH_ROLE to the Kubernetes auth role this pod logs in as"
             )
-        try:
-            token = Path(self.TOKEN_PATH).read_text().strip()
-        except FileNotFoundError as error:
-            raise RuntimeError(
-                f"no service account token at {self.TOKEN_PATH}; "
-                "mount a projected token or set TOKEN_PATH"
-            ) from error
-        return _logged_in_client(self.AUTH_ROLE, token)
+        return _logged_in_client(self.AUTH_ROLE, ProjectedToken(self.TOKEN_PATH)())
 
 
 class ClusterAdminDBConnector(ClusterDBConnector):
@@ -326,19 +358,11 @@ class ClusterAdminDBConnector(ClusterDBConnector):
     doesn't expire and isn't scoped to one database. Use deliberately, not as a
     default."""
 
-    SECRET_NAME: str = "postgres-superuser-credentials"
-    SECRET_NAMESPACE: str = "databases"
-
     @cached_property
     def _api_client(self) -> k8s.client.ApiClient:
-        """Returns this connector's own client for the pod's in-cluster config,
-        leaving the process-wide default configuration untouched."""
-        configuration = k8s.client.Configuration()
-        k8s.config.load_incluster_config(client_configuration=configuration)
-        return k8s.client.ApiClient(configuration)
+        """Returns this connector's own client for the pod's in-cluster config."""
+        return incluster_client()
 
     def _get_credentials(self) -> tuple[str, str]:
         """Returns the (username, password) pair decoded from the superuser Secret."""
-        return _secret_credentials(
-            self._api_client, self.SECRET_NAME, self.SECRET_NAMESPACE
-        )
+        return SecretCredentials(self._api_client)()
