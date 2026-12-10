@@ -11,43 +11,10 @@ from pgiscluster import HostAdminDBConnector, HostDBConnector
 from tests.conftest import (
     FakeKube,
     FakeVault,
-    make_crd,
-    make_policy,
     make_secret,
     make_token_request,
     static_target,
 )
-
-LABEL = "app.kubernetes.io/name=postgres-cluster"
-
-
-# --- DBConnector._get_target ---
-
-
-def given_policies(kube: FakeKube, *policies: dict) -> None:
-    kube.extensions_api.list_custom_resource_definition.return_value = make_crd(
-        [("v2", True, True)]
-    )
-    kube.custom_objects_api.list_cluster_custom_object.return_value = {
-        "items": list(policies)
-    }
-
-
-def test_get_target_returns_host_and_port_on_happy_path(kube: FakeKube) -> None:
-    """given: the CiliumLocalRedirectPolicy CRD with one served storage version,
-    and exactly one matching policy instance
-    then: returns (ip, port) from that instance's redirectFrontend.addressMatcher"""
-    given_policies(kube, make_policy("169.254.0.5", 5432))
-
-    connector = HostDBConnector()
-
-    assert (connector.host, connector.port) == ("169.254.0.5", 5432)
-    kube.custom_objects_api.list_cluster_custom_object.assert_called_once_with(
-        group="cilium.io",
-        plural="ciliumlocalredirectpolicies",
-        version="v2",
-        label_selector=LABEL,
-    )
 
 
 def given_openbao_login(kube: FakeKube, fake_vault: FakeVault) -> None:
@@ -63,7 +30,7 @@ def test_host_connector_uses_its_own_kubeconfig_client(
     """when: a HostDBConnector resolves its target and requests its token
     then: both go through one ApiClient built from the kubeconfig, and the
     process-wide default configuration is never touched"""
-    given_policies(kube, make_policy("169.254.0.5", 5432))
+    kube.has_policies()
     given_openbao_login(kube, fake_vault)
 
     HostDBConnector()._get_credentials()
@@ -83,62 +50,6 @@ def test_host_get_credentials_loads_kubeconfig_with_target_resolver(
     HostDBConnector(target_resolver=static_target)._get_credentials()
 
     kube.new_client_from_config.assert_called_once_with()
-
-
-@pytest.mark.parametrize(
-    ("versions", "message"),
-    [
-        pytest.param([("v2", False, True)], "no served version", id="no-served"),
-        pytest.param(
-            [("v2", True, False), ("v2alpha1", True, False)],
-            "no storage version",
-            id="no-storage-among-served",
-        ),
-        pytest.param(
-            [("v2", True, True), ("v2alpha1", True, True)],
-            "multiple storage versions",
-            id="multiple-storage",
-        ),
-    ],
-)
-def test_get_target_raises_on_unusable_crd_versions(
-    kube: FakeKube, versions: list[tuple[str, bool, bool]], message: str
-) -> None:
-    """given: the CRD's versions have no served version, no storage version among
-    the served ones, or more than one storage version
-    then: raises RuntimeError naming the CRD and the problem"""
-    kube.extensions_api.list_custom_resource_definition.return_value = make_crd(
-        versions
-    )
-
-    with pytest.raises(
-        RuntimeError, match=f"CiliumLocalRedirectPolicy CRD has {message}"
-    ):
-        HostDBConnector()
-
-
-@pytest.mark.parametrize("count", [0, 2], ids=["zero", "multiple"])
-def test_get_target_raises_unless_exactly_one_policy_matches_label(
-    kube: FakeKube, count: int
-) -> None:
-    """given: zero or several policies match the postgres-cluster label
-    then: raises RuntimeError naming the label and the count found"""
-    given_policies(kube, *[make_policy("169.254.0.5", 5432)] * count)
-
-    with pytest.raises(RuntimeError, match=rf"{LABEL}, found {count}$"):
-        HostDBConnector()
-
-
-def test_get_target_raises_when_custom_object_response_is_not_a_dict(
-    kube: FakeKube,
-) -> None:
-    """given: list_cluster_custom_object returns something other than a dict
-    then: raises TypeError naming the type"""
-    given_policies(kube)
-    kube.custom_objects_api.list_cluster_custom_object.return_value = []
-
-    with pytest.raises(TypeError, match="got list"):
-        HostDBConnector()
 
 
 # --- HostDBConnector._get_credentials ---

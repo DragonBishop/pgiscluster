@@ -55,6 +55,10 @@ lint = [
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
+[tool.pytest.ini_options]
+addopts = "-m 'not integration'"
+markers = ["integration: needs a live cluster through the current kubeconfig context"]
+
 [tool.coverage.report]
 exclude_also = [
   "def __repr__",

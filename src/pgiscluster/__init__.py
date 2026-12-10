@@ -5,6 +5,8 @@ from pgiscluster.connector import (
     ClusterDBConnector,
     HostAdminDBConnector,
     HostDBConnector,
+    RedirectPolicyEndpoint,
+    ServiceEndpoint,
 )
 
 __version__ = "0.5.1"
@@ -14,4 +16,6 @@ __all__ = [
     "ClusterDBConnector",
     "HostAdminDBConnector",
     "HostDBConnector",
+    "RedirectPolicyEndpoint",
+    "ServiceEndpoint",
 ]

@@ -7,9 +7,9 @@ through two methods its subclasses fill in:
     _get_credentials    -> (username, password), fetched on every new connection
 
                         _get_target                  _get_credentials
-    HostDBConnector     CiliumLocalRedirectPolicy    OpenBao database/creds
+    HostDBConnector     RedirectPolicyEndpoint       OpenBao database/creds
     HostAdminDBConnector     (inherited)             superuser Secret
-    ClusterDBConnector  in-cluster Service           OpenBao database/creds
+    ClusterDBConnector  ServiceEndpoint              OpenBao database/creds
     ClusterAdminDBConnector  (inherited)             superuser Secret, in-cluster
 """
 
@@ -17,6 +17,7 @@ import base64
 import os
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
 from typing import Any
@@ -29,6 +30,8 @@ import sqlalchemy as sql
 from sqlalchemy import event
 
 CREDENTIAL_KEYS = ("username", "password")
+HOST = "postgres-cluster-rw.databases.svc.cluster.local"
+POOLER_HOST = "postgres-pooler-rw.databases.svc.cluster.local"
 
 
 def _first_env(*names: str) -> str | None:
@@ -150,6 +153,53 @@ class DBConnector(ABC):
         return gpd.read_postgis(sql=sql_text, con=self.engine, geom_col=geom_col)
 
 
+@dataclass(frozen=True)
+class ServiceEndpoint:
+    """Returns a fixed (host, port), by default the direct in-cluster Service."""
+
+    host: str = HOST
+    port: int = 5432
+
+    def __call__(self) -> tuple[str, int]:
+        return (self.host, self.port)
+
+
+@dataclass(frozen=True)
+class RedirectPolicyEndpoint:
+    """Returns the endpoint of the one Cilium local redirect policy matching label.
+
+    The endpoint is the policy's redirectFrontend ip and first port."""
+
+    api_client: k8s.client.ApiClient
+    label: str = "app.kubernetes.io/name=postgres-cluster"
+    group: str = "cilium.io"
+    plural: str = "ciliumlocalredirectpolicies"
+    version: str = "v2"
+
+    def __call__(self) -> tuple[str, int]:
+        raw_result = k8s.client.CustomObjectsApi(
+            self.api_client
+        ).list_cluster_custom_object(
+            group=self.group,
+            plural=self.plural,
+            version=self.version,
+            label_selector=self.label,
+        )
+        if not isinstance(raw_result, dict):
+            raise TypeError(
+                "expected a dict from list_cluster_custom_object, "
+                f"got {type(raw_result).__name__}"
+            )
+        policies = raw_result["items"]
+        if len(policies) != 1:
+            raise RuntimeError(
+                f"expected exactly one {self.plural} matching label {self.label}, "
+                f"found {len(policies)}"
+            )
+        address_matcher = policies[0]["spec"]["redirectFrontend"]["addressMatcher"]
+        return (address_matcher["ip"], int(address_matcher["toPorts"][0]["port"]))
+
+
 class HostDBConnector(DBConnector):
     """Connects to the database from outside the cluster, through the current
     kubeconfig context, using short-lived credentials from OpenBao.
@@ -159,8 +209,6 @@ class HostDBConnector(DBConnector):
     BAO_URL, then reads database/creds/DATABASE_ROLE. BAO_ADDR or VAULT_ADDR
     overrides BAO_URL, and BAO_CACERT or VAULT_CACERT names OpenBao's CA file."""
 
-    POLICY_KIND: str = "CiliumLocalRedirectPolicy"
-    POLICY_LABEL: str = "app.kubernetes.io/name=postgres-cluster"
     BAO_URL: str = "https://127.0.0.1:8210"
     AUTH_ROLE: str = "databases-role"
     SERVICE_ACCOUNT: str = "databases-openbao-auth"
@@ -176,53 +224,8 @@ class HostDBConnector(DBConnector):
         return k8s.config.new_client_from_config()
 
     def _get_target(self) -> tuple[str, int]:
-        """Returns the (host, port) from the cluster's CiliumLocalRedirectPolicy."""
-        group, plural, version = self._policy_resource()
-        raw_result = k8s.client.CustomObjectsApi(
-            self._api_client
-        ).list_cluster_custom_object(
-            group=group,
-            plural=plural,
-            version=version,
-            label_selector=self.POLICY_LABEL,
-        )
-        if not isinstance(raw_result, dict):
-            raise TypeError(
-                "expected a dict from list_cluster_custom_object, "
-                f"got {type(raw_result).__name__}"
-            )
-        policies = raw_result["items"]
-        if len(policies) != 1:
-            raise RuntimeError(
-                f"expected exactly one {self.POLICY_KIND} matching label "
-                f"{self.POLICY_LABEL}, found {len(policies)}"
-            )
-        address_matcher = policies[0]["spec"]["redirectFrontend"]["addressMatcher"]
-        return (address_matcher["ip"], int(address_matcher["toPorts"][0]["port"]))
-
-    def _policy_resource(self) -> tuple[str, str, str]:
-        """Returns the policy CRD's (group, plural, storage version)."""
-        crd_list = k8s.client.ApiextensionsV1Api(
-            self._api_client
-        ).list_custom_resource_definition()
-        policy_crd = next(
-            (crd for crd in crd_list.items if crd.spec.names.kind == self.POLICY_KIND),
-            None,
-        )
-        if policy_crd is None:
-            raise RuntimeError(f"no {self.POLICY_KIND} CRD; is Cilium installed?")
-        served = [version for version in policy_crd.spec.versions if version.served]
-        if not served:
-            raise RuntimeError(f"{self.POLICY_KIND} CRD has no served version")
-        storage = [version for version in served if version.storage]
-        if not storage:
-            raise RuntimeError(
-                f"{self.POLICY_KIND} CRD has no storage version among its "
-                "served versions"
-            )
-        if len(storage) > 1:
-            raise RuntimeError(f"{self.POLICY_KIND} CRD has multiple storage versions")
-        return (policy_crd.spec.group, policy_crd.spec.names.plural, storage[0].name)
+        """Returns the endpoint of the cluster's Cilium local redirect policy."""
+        return RedirectPolicyEndpoint(self._api_client)()
 
     def _get_credentials(self) -> tuple[str, str]:
         """Returns a fresh (username, password) pair from OpenBao."""
@@ -275,9 +278,6 @@ class ClusterDBConnector(DBConnector):
     from BAO_CACERT, then VAULT_CACERT. Leases are not revoked; each ends at
     its TTL."""
 
-    HOST: str = "postgres-cluster-rw.databases.svc.cluster.local"
-    POOLER_HOST: str = "postgres-pooler-rw.databases.svc.cluster.local"
-    PORT: int = 5432
     DATABASE_ROLE: str = "ds-app-role"
     AUTH_ROLE: str | None = None
     TOKEN_PATH: str = "/var/run/secrets/openbao/token"
@@ -294,9 +294,8 @@ class ClusterDBConnector(DBConnector):
         super().__init__(database, target_resolver)
 
     def _get_target(self) -> tuple[str, int]:
-        """Returns the selected in-cluster read-write Service address."""
-        host = self.POOLER_HOST if self._use_pooler else self.HOST
-        return (host, self.PORT)
+        """Returns the selected in-cluster read-write Service endpoint."""
+        return ServiceEndpoint(POOLER_HOST if self._use_pooler else HOST)()
 
     def _get_credentials(self) -> tuple[str, str]:
         """Returns a fresh (username, password) pair from the secrets backend."""

@@ -12,51 +12,22 @@ import kubernetes as k8s
 import pytest
 from kubernetes.client import (
     AuthenticationV1TokenRequest,
-    V1CustomResourceDefinition,
-    V1CustomResourceDefinitionList,
-    V1CustomResourceDefinitionNames,
-    V1CustomResourceDefinitionSpec,
-    V1CustomResourceDefinitionVersion,
-    V1ObjectMeta,
     V1Secret,
     V1TokenRequestSpec,
     V1TokenRequestStatus,
 )
+
+POLICY_ENDPOINT = ("169.254.0.5", 5432)
 
 
 def base64_encode(value: str) -> str:
     return base64.b64encode(value.encode()).decode()
 
 
-def make_crd(
-    versions: list[tuple[str, bool, bool]],
-) -> V1CustomResourceDefinitionList:
-    """Builds a CRD list holding the CiliumLocalRedirectPolicy CRD, with
-    versions given as (name, served, storage)."""
-    policy_crd = V1CustomResourceDefinition(
-        metadata=V1ObjectMeta(name="ciliumlocalredirectpolicies.cilium.io"),
-        spec=V1CustomResourceDefinitionSpec(
-            group="cilium.io",
-            names=V1CustomResourceDefinitionNames(
-                kind="CiliumLocalRedirectPolicy",
-                plural="ciliumlocalredirectpolicies",
-            ),
-            scope="Namespaced",
-            versions=[
-                V1CustomResourceDefinitionVersion(
-                    name=name, served=served, storage=storage
-                )
-                for name, served, storage in versions
-            ],
-        ),
-    )
-    return V1CustomResourceDefinitionList(items=[policy_crd])
-
-
-def make_policy(ip: str, port: int) -> dict[str, Any]:
-    """Builds a policy instance shaped like apps/databases/databases-localhost.yaml."""
+def make_policy() -> dict[str, Any]:
+    """Builds a CiliumLocalRedirectPolicy object for POLICY_ENDPOINT."""
+    ip, port = POLICY_ENDPOINT
     return {
-        "metadata": {"name": "postgres-localhost", "namespace": "databases"},
         "spec": {
             "redirectFrontend": {
                 "addressMatcher": {
@@ -64,7 +35,7 @@ def make_policy(ip: str, port: int) -> dict[str, Any]:
                     "toPorts": [{"port": str(port), "protocol": "TCP"}],
                 }
             }
-        },
+        }
     }
 
 
@@ -97,9 +68,14 @@ class FakeKube:
     load_kube_config: MagicMock
     load_incluster_config: MagicMock
     new_client_from_config: MagicMock
-    extensions_api: MagicMock
     custom_objects_api: MagicMock
     core_api: MagicMock
+
+    def has_policies(self, count: int = 1) -> None:
+        """Makes the policy list return count policies for POLICY_ENDPOINT."""
+        self.custom_objects_api.list_cluster_custom_object.return_value = {
+            "items": [make_policy() for _ in range(count)]
+        }
 
 
 @pytest.fixture
@@ -112,7 +88,7 @@ def kube(monkeypatch: pytest.MonkeyPatch) -> FakeKube:
     new_client_from_config = MagicMock()
     monkeypatch.setattr(k8s.config, "new_client_from_config", new_client_from_config)
     apis = {}
-    for name in ("ApiextensionsV1Api", "CustomObjectsApi", "CoreV1Api"):
+    for name in ("CustomObjectsApi", "CoreV1Api"):
         api_class = create_autospec(getattr(k8s.client, name))
         monkeypatch.setattr(k8s.client, name, api_class)
         apis[name] = api_class.return_value
@@ -120,7 +96,6 @@ def kube(monkeypatch: pytest.MonkeyPatch) -> FakeKube:
         load_kube_config=load_kube_config,
         load_incluster_config=load_incluster_config,
         new_client_from_config=new_client_from_config,
-        extensions_api=apis["ApiextensionsV1Api"],
         custom_objects_api=apis["CustomObjectsApi"],
         core_api=apis["CoreV1Api"],
     )
