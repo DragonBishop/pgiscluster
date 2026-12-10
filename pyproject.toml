@@ -1,6 +1,6 @@
 [project]
 name = "pgiscluster"
-description = "Python classes intended to orchestrate Extract, Transform, & Load (ETL) Data Pipelines and Machine Learning (ML) tasks."
+description = "Connect to a PostGIS database with an endpoint and credentials resolved at runtime."
 readme = "README.md"
 requires-python = ">=3.11"
 authors = [{ name = "DragonBishop", email = "276789280+DragonBishop@users.noreply.github.com" }]
