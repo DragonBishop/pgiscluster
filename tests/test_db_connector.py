@@ -1,5 +1,6 @@
 """Tests for DBConnector: its engine and db_query."""
 
+import sys
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -112,3 +113,15 @@ def test_db_query_raises_unless_exactly_one_source(
     then: raises ValueError"""
     with pytest.raises(ValueError, match="exactly one of query_file or query"):
         connector.db_query(**sources)
+
+
+def test_db_query_with_geom_col_raises_without_geopandas(
+    monkeypatch: pytest.MonkeyPatch, connector: DBConnector
+) -> None:
+    """given: geopandas is not installed
+    when: db_query is called with geom_col
+    then: raises ImportError naming the geo extra"""
+    monkeypatch.setitem(sys.modules, "geopandas", None)
+
+    with pytest.raises(ImportError, match=r"pgiscluster\[geo\]"):
+        connector.db_query(query="SELECT 1", geom_col="geom")

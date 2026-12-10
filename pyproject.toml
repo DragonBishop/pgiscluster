@@ -14,11 +14,10 @@ classifiers = [
   "Programming Language :: Python :: 3.14",
 ]
 dependencies = [
-  "geopandas>=1.1.4",
-  "hvac>=2.4.0",
   "kubernetes>=37.0.0",
   "pandas>=3.0.5",
   "psycopg[binary]>=3.3.4",
+  "requests>=2.34.2",
   "sqlalchemy>=2.0.52",
 ]
 dynamic = ["version"]
@@ -39,6 +38,9 @@ ml = [
   "bentoml>=1.2.0",
   "mlflow>=3.16.0",
   "pgiscluster[common]",
+]
+geo = [
+  "geopandas>=1.1.4",
 ]
 
 [dependency-groups]

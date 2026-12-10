@@ -18,7 +18,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import geopandas as gpd
 import kubernetes as k8s
 import pandas as pd
 import requests
@@ -78,7 +77,7 @@ class DBConnector:
 
         Give exactly one of query_file (a path to a .sql file) or query (a SQL
         string). Give geom_col to decode that geometry column into a
-        GeoDataFrame.
+        GeoDataFrame, which needs the geo extra.
         """
         if query is not None and query_file is None:
             sql_text = query
@@ -88,7 +87,18 @@ class DBConnector:
             raise ValueError("give exactly one of query_file or query")
         if geom_col is None:
             return pd.read_sql(sql_text, self.engine)
-        return gpd.read_postgis(sql=sql_text, con=self.engine, geom_col=geom_col)
+        return _read_postgis(sql_text, self.engine, geom_col)
+
+
+def _read_postgis(sql_text: str, engine: sql.Engine, geom_col: str) -> pd.DataFrame:
+    """Returns the query's rows as a GeoDataFrame with geom_col decoded."""
+    try:
+        import geopandas as gpd  # optional extra
+    except ImportError as error:
+        raise ImportError(
+            "geom_col needs geopandas. Install pgiscluster[geo]."
+        ) from error
+    return gpd.read_postgis(sql=sql_text, con=engine, geom_col=geom_col)
 
 
 def incluster_client() -> k8s.client.ApiClient:
