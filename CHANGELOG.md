@@ -16,9 +16,13 @@
 - *(connector)* Extract VaultCredentials and call the Vault API with requests ([1b47647](https://github.com/DragonBishop/pgiscluster/commit/1b476472640086d099a65a312e66991a073166fc))
 - *(connector)* [**breaking**] Compose DBConnector from sources and replace the classes with factories ([a436d69](https://github.com/DragonBishop/pgiscluster/commit/a436d69b2b923af980dbbb0f60c716e20471d19f))
 
-### ⚙️ Miscellaneous Tasks
+### 📦 Dependencies
 
 - *(deps)* [**breaking**] Drop hvac and make geopandas an optional geo extra ([2a2b469](https://github.com/DragonBishop/pgiscluster/commit/2a2b46943855f50ed7a81328dbda1a90505030dc))
+
+### ⚙️ Miscellaneous Tasks
+
+- *(deps)* Update github actions ([98e4756](https://github.com/DragonBishop/pgiscluster/commit/98e4756675e5e9bac0205c6e79bb7cacab5deafe))
 
 ## [0.5.1](https://github.com/DragonBishop/pgiscluster/compare/v0.5.0...v0.5.1) - 2026-11-29
 
@@ -38,6 +42,91 @@
 
 ### ⚙️ Miscellaneous Tasks
 
+- *(deps)* Update github actions ([aa674cb](https://github.com/DragonBishop/pgiscluster/commit/aa674cba2c70e989eb37183fec53b5311dd1a11e))
+- *(deps)* Update all non-major dependencies ([55ad47d](https://github.com/DragonBishop/pgiscluster/commit/55ad47d4a2372e2607ae1b799caeb5457de0ddfc))
+- *(deps)* Lock file maintenance ([23df382](https://github.com/DragonBishop/pgiscluster/commit/23df38264ef919cfff150d670e3ea6cc136d0553))
+  - `alembic` 1.20.0 → 1.20.1
+  - `anyio` 4.15.1 → 4.16.0
+  - `apprise` 1.13.1 → 2.0.1
+  - `asgiref` 3.12.1 → 3.13.0
+  - `bentoml` 1.4.39 → 1.4.40
+  - `cachetools` 7.2.4 → 7.3.0
+  - `certifi` 2026.10.19 → 2026.10.23
+  - `click` 8.5.0 → 8.5.1
+  - `coverage` 7.16.2 → 7.17.2
+  - `croniter` 6.2.4 → 7.0.0
+  - `cronsim` 2.7 → 2.8
+  - `cyclopts` 5.2.0 → 5.4.0
+  - `databricks-sdk` 0.154.0 → 0.163.0
+  - `dateparser` 1.4.3 → 1.5.0
+  - `dbt-core-experimental-parser` 2.0.8 → 2.0.11
+  - `dbt-protos` 1.0.607 → 1.0.615
+  - `dlt` 1.31.0 → 1.32.0
+  - `fonttools` 4.67.0 → 4.68.0
+  - `google-auth` 2.62.0 → 2.62.1
+  - `graphql-core` 3.2.13 → 3.2.14
+  - `griffe` 2.4.0 → 2.4.1
+  - `griffecli` 2.4.0 → 2.4.1
+  - `griffelib` 2.4.0 → 2.4.1
+  - `huey` 3.4.0 → 3.5.4
+  - `importlib-metadata` 9.0.1 → 10.1.0
+  - `ipython` 9.17.1 → 9.18.1
+  - `jsonpatch` 1.36 → 1.45
+  - `jsonpath-ng` 1.11.0 → 1.16.0
+  - `jsonpointer` 3.4 → 3.10
+  - `markdown` 3.11.2 → 3.11.3
+  - `mlflow` 3.17.1 → 3.18.0
+  - `mlflow-skinny` 3.17.1 → 3.18.0
+  - `mlflow-tracing` 3.17.1 → 3.18.0
+  - `msgpack` 1.2.3 → 1.2.4
+  - `multidict` 7.1.0 → 7.2.1
+  - `narwhals` 2.27.1 → 2.28.0
+  - `oauthlib` 4.0.0 → 4.0.1
+  - `opentelemetry-api` 1.45.1 → 1.45.2
+  - `opentelemetry-instrumentation` 0.66b1 → 0.66b2
+  - `opentelemetry-instrumentation-aiohttp-client` 0.66b1 → 0.66b2
+  - `opentelemetry-instrumentation-asgi` 0.66b1 → 0.66b2
+  - `opentelemetry-proto` 1.45.1 → 1.45.2
+  - `opentelemetry-sdk` 1.45.1 → 1.45.2
+  - `opentelemetry-semantic-conventions` 0.66b1 → 0.66b2
+  - `opentelemetry-util-http` 0.66b1 → 0.66b2
+  - `pandas` 3.0.6 → 3.1.1
+  - `platformdirs` 4.13.5 → 4.14.5
+  - `prefect` 3.8.8 → 3.9.2
+  - `prek` 0.5.6 → 0.5.10
+  - `psycopg` 3.3.6 → 3.3.8
+  - `psycopg-binary` 3.3.6 → 3.3.8
+  - `pyarrow` 25.0.1 → 26.0.1
+  - `pyasn1` 0.6.4 → 0.6.5
+  - `pycparser` 3.11 → 3.12
+  - `pydantic` 2.14.1 → 2.14.3
+  - `pydantic-core` 2.50.1 → 2.50.4
+  - `pydantic-settings` 2.16.0 → 2.16.2
+  - `pydocket` 0.27.0 → 0.28.0
+  - `pytest` 9.1.1 → 9.2.0
+  - `python-multipart` 0.0.32 → 0.0.33
+  - `python-slugify` 9.0.0 → 9.1.3
+  - `pytz` 2026.5 → 2026.6
+  - `pyzmq` 27.2.0 → 27.3.0
+  - `regex` 2026.9.29 → 2026.11.9
+  - `ruff` 0.17.1 → 0.17.4
+  - `semver` 3.1.0 → 3.1.1
+  - `setuptools` 84.2.0 → 84.2.1
+  - `sqlalchemy` 2.1.5 → 2.1.8
+  - `sqlglot` 30.23.0 → 30.30.0
+  - `sqlparse` 0.6.0 → 0.6.1
+  - `starlette` 1.9.0 → 1.10.0
+  - `threadpoolctl` 3.7.0 → 3.8.0
+  - `tornado` 6.5.10 → 6.6
+  - `typer` 0.27.3 → 0.28.0
+  - `typing-inspection` 0.4.4 → 0.4.5
+  - `tzdata` 2026.5 → 2026.6
+  - `tzlocal` 5.4.4 → 5.4.5
+  - `uncalled-for` 0.4.1 → 0.6.0
+  - `wcwidth` 0.9.2 → 0.9.4
+  - `whenever` 0.10.5 → 0.11.0
+  - `wrapt` 2.5.1 → 2.5.2
+  - `zipp` 4.1.1 → 4.1.2
 - Bump the minor version for breaking changes before 1.0.0 ([2471621](https://github.com/DragonBishop/pgiscluster/commit/2471621edb577b43c8be0def7b79a03a3c79a1bd))
 
 ## [0.4.0](https://github.com/DragonBishop/pgiscluster/compare/v0.3.1...v0.4.0) - 2026-11-05
@@ -52,6 +141,107 @@
 - *(renovate)* Record the copier template's full git URL ([ffba278](https://github.com/DragonBishop/pgiscluster/commit/ffba278b3d772efcc325115cb91dda1df9cf9f6d))
 - Update copier template to v2.1.0 ([c49d3cd](https://github.com/DragonBishop/pgiscluster/commit/c49d3cd77663801f66ab3fd50800a58695d29eb4))
 - Update dependencies and GitHub Actions versions by updating template to v. 2.3.0 ([10d6dea](https://github.com/DragonBishop/pgiscluster/commit/10d6deafb8f39c523ced4bb3859b3c8cb3e1f84f))
+- *(deps)* Lock file maintenance ([30f5ba1](https://github.com/DragonBishop/pgiscluster/commit/30f5ba18dc5df1f5457f115952b4b8632d0b75b4))
+  - `aiohttp` 3.14.3 → 3.14.5
+  - `aiohttp-asgi-connector` 1.1.2 → 1.2.0
+  - `amplitude-analytics` 1.2.3 → 1.3.0
+  - `asyncpg` 0.31.0 → 0.32.0
+  - `beartype` 0.22.9 → 0.23.1
+  - `cachetools` 7.2.0 → 7.2.4
+  - `certifi` 2026.7.22 → 2026.10.19
+  - `charset-normalizer` 3.5.1 → 3.5.2
+  - `coverage` 7.16.1 → 7.16.2
+  - `cryptography` 50.0.1 → 50.0.2
+  - `cyclopts` 4.25.2 → 5.2.0
+  - `databricks-sdk` 0.139.0 → 0.154.0
+  - `dbt-core` 1.12.5 → 1.12.6
+  - `dbt-core-experimental-parser` 2.0.4 → 2.0.8
+  - `dbt-protos` 1.0.565 → 1.0.607
+  - `dlt` 1.30.0 → 1.31.0
+  - `executing` 2.2.1 → 2.3.0
+  - `fastapi` 0.141.1 → 0.150.0
+  - `fonttools` 4.65.0 → 4.67.0
+  - `fsspec` 2026.7.0 → 2026.9.0
+  - `geopandas` 1.1.4 → 1.2.0
+  - `gitpython` 3.1.62 → 3.2.1
+  - `giturlparse` 0.15.0 → 0.16.0
+  - `google-auth` 2.58.0 → 2.62.0
+  - `graphql-core` 3.2.12 → 3.2.13
+  - `griffe` 2.3.0 → 2.4.0
+  - `griffecli` 2.3.0 → 2.4.0
+  - `griffelib` 2.3.0 → 2.4.0
+  - `idna` 3.19 → 3.20
+  - `iniconfig` 2.3.0 → 2.3.1
+  - `ipykernel` 7.3.0 → 7.4.0
+  - `jedi` 0.20.0 → 0.20.1
+  - `jsonpatch` 1.33 → 1.36
+  - `jsonpath-ng` 1.8.0 → 1.11.0
+  - `jsonpointer` 3.1.1 → 3.4
+  - `mako` 1.4.1 → 1.4.3
+  - `markdown` 3.10.3 → 3.11.2
+  - `markupsafe` 3.0.3 → 3.0.4
+  - `mlflow` 3.16.1 → 3.17.1
+  - `mlflow-skinny` 3.16.1 → 3.17.1
+  - `mlflow-tracing` 3.16.1 → 3.17.1
+  - `msgpack` 1.2.2 → 1.2.3
+  - `multidict` 6.8.0 → 7.1.0
+  - `narwhals` 2.26.0 → 2.27.1
+  - `nest-asyncio2` 1.7.2 → 1.7.4
+  - `numpy` 2.5.3 → 2.5.4
+  - `nvidia-ml-py` 13.610.43 → 13.615.71
+  - `oauthlib` 3.3.1 → 4.0.0
+  - `opentelemetry-api` 1.44.0 → 1.45.1
+  - `opentelemetry-instrumentation` 0.65b0 → 0.66b1
+  - `opentelemetry-instrumentation-aiohttp-client` 0.65b0 → 0.66b1
+  - `opentelemetry-instrumentation-asgi` 0.65b0 → 0.66b1
+  - `opentelemetry-proto` 1.44.0 → 1.45.1
+  - `opentelemetry-sdk` 1.44.0 → 1.45.1
+  - `opentelemetry-semantic-conventions` 0.65b0 → 0.66b1
+  - `opentelemetry-util-http` 0.65b0 → 0.66b1
+  - `orjson` 3.12.0 → 3.13.0
+  - `pandas` 3.0.5 → 3.0.6
+  - `pendulum` 3.2.0 → 3.3.0
+  - `pillow` 12.3.0 → 13.0.0
+  - `platformdirs` 4.11.9 → 4.13.5
+  - `pluggy` 1.6.0 → 1.7.0
+  - `prefect` 3.8.6 → 3.8.8
+  - `prek` 0.5.3 → 0.5.6
+  - `psycopg` 3.3.5 → 3.3.6
+  - `psycopg-binary` 3.3.5 → 3.3.6
+  - `py-key-value-aio` 0.4.5 → 0.4.6
+  - `pycparser` 3.0 → 3.11
+  - `pydantic` 2.13.5 → 2.14.1
+  - `pydantic-core` 2.46.5 → 2.50.1
+  - `pydantic-settings` 2.15.0 → 2.16.0
+  - `pydocket` 0.25.2 → 0.27.0
+  - `pyparsing` 3.3.2 → 3.3.3
+  - `python-dotenv` 1.2.3 → 1.2.4
+  - `python-slugify` 8.0.4 → 9.0.0
+  - `pytimeparse` 1.1.8 → 1.1.10
+  - `pytz` 2026.3.post1 → 2026.5
+  - `regex` 2026.9.10 → 2026.9.29
+  - `rich-rst` 2.1.0 → 2.2.0
+  - `rich-toolkit` 0.20.5 → 0.20.6
+  - `rpds-py` 2026.6.3 → 2026.9.1
+  - `ruff` 0.16.8 → 0.17.1
+  - `setuptools` 84.0.0 → 84.2.0
+  - `shapely` 2.1.2 → 2.2.0
+  - `simplejson` 4.1.2 → 4.2.0
+  - `skops` 0.15.0 → 0.16.0
+  - `sqlalchemy` 2.0.54 → 2.1.5
+  - `sqlglot` 30.18.0 → 30.23.0
+  - `starlette` 1.6.0 → 1.9.0
+  - `tenacity` 9.1.4 → 9.2.1
+  - `tomlkit` 0.15.1 → 0.15.2
+  - `typer` 0.27.2 → 0.27.3
+  - `tzdata` 2026.4 → 2026.5
+  - `uncalled-for` 0.4.0 → 0.4.1
+  - `uvicorn` 0.53.0 → 0.54.0
+  - `watchfiles` 1.2.0 → 1.3.0
+  - `wcwidth` 0.8.3 → 0.9.2
+  - `werkzeug` 3.1.8 → 3.1.9
+  - `wrapt` 2.4.1 → 2.5.1
+  - `zipp` 4.1.0 → 4.1.1
 
 ## [0.3.1](https://github.com/DragonBishop/pgiscluster/compare/v0.3.0...v0.3.1) - 2026-10-17
 
@@ -78,11 +268,14 @@
 - Document ClusterAdminDBConnector ([67a7a0c](https://github.com/DragonBishop/pgiscluster/commit/67a7a0c10eb0e55e0242e2e28b7abd7d74a99547))
 - Document connector policy attributes and db_query sources ([a4907f3](https://github.com/DragonBishop/pgiscluster/commit/a4907f33647ae6c88b429ec8de9bf78f68951a5f))
 
+### 📦 Dependencies
+
+- *(deps)* Bump kubernetes to 37 and replace asserts with raises ([e142f40](https://github.com/DragonBishop/pgiscluster/commit/e142f40737322d6fc66f22e0b94536f6d01170ba))
+
 ### ⚙️ Miscellaneous Tasks
 
 - Update version in .copier-answers.yml and release workflow, adjust changelog generation logic ([b3170c9](https://github.com/DragonBishop/pgiscluster/commit/b3170c9e6b87e2e1bb43313cebc3ce9a60d6735e))
 - Update commit version to v1.7.2 in .copier-answers.yml and initialize git with main branch in justfile ([109ff62](https://github.com/DragonBishop/pgiscluster/commit/109ff623868127c180df635d76c9a21a96a8bd49))
-- *(deps)* Bump kubernetes to 37 and replace asserts with raises ([e142f40](https://github.com/DragonBishop/pgiscluster/commit/e142f40737322d6fc66f22e0b94536f6d01170ba))
 - Turn connector comment plan into tests ([6775c79](https://github.com/DragonBishop/pgiscluster/commit/6775c79427104ca261becb337261fac5d255285d))
 - Remove empty features package left from the template ([db1a59a](https://github.com/DragonBishop/pgiscluster/commit/db1a59ac86fed10b3dd05f3e6793811cd49e7961))
 
