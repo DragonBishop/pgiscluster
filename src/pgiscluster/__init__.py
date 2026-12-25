@@ -19,7 +19,7 @@ from pgiscluster.connector import (
     incluster_client,
 )
 
-__version__ = "0.6.0"
+__version__ = "0.6.1"
 
 __all__ = [
     "HOST",
