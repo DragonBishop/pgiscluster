@@ -1,3 +1,16 @@
+## [0.6.1](https://github.com/DragonBishop/pgiscluster/compare/v0.6.0...v0.6.1) - 2026-12-25
+
+### 🐛 Bug Fixes
+
+- *(changelog)* List package version changes for lock file maintenance ([7bada65](https://github.com/DragonBishop/pgiscluster/commit/7bada6593debba974c2f372f3e5c623b1c8c32f4))
+
+### ⚙️ Miscellaneous Tasks
+
+- *(template)* Update to python-copier-template-ds v2.6.0 ([1050259](https://github.com/DragonBishop/pgiscluster/commit/1050259599259a6298a5a298d6aa6c645a24a89a))
+- *(template)* Update to python-copier-template-ds v2.7.0 ([daebc49](https://github.com/DragonBishop/pgiscluster/commit/daebc49b65988498ba4cc831b528f353bf1080bd))
+- *(template)* Update to python-copier-template-ds v2.8.0 ([1e7eea7](https://github.com/DragonBishop/pgiscluster/commit/1e7eea73e467d432fbd456257e709bead173b67a))
+- Rename the bug report issue template to kebab-case ([9abbb95](https://github.com/DragonBishop/pgiscluster/commit/9abbb95157cf9bc76bbfcdba29bf109320f2183c))
+
 ## [0.6.0](https://github.com/DragonBishop/pgiscluster/compare/v0.5.1...v0.6.0) - 2026-12-10
 
 ### 🚀 Features
