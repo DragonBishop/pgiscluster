@@ -1,3 +1,126 @@
+## [0.6.1](https://github.com/DragonBishop/pgiscluster/compare/v0.6.0...v0.6.1) - 2027-01-01
+
+### 🐛 Bug Fixes
+
+- *(changelog)* List package version changes for lock file maintenance ([7bada65](https://github.com/DragonBishop/pgiscluster/commit/7bada6593debba974c2f372f3e5c623b1c8c32f4))
+
+### 📦 Dependencies
+
+- *(deps)* Lock file maintenance ([8831751](https://github.com/DragonBishop/pgiscluster/commit/8831751ca57229a86fe2a5b2550712ffdb2040de))
+  - `a2wsgi` 1.10.10 → 1.10.11
+  - `annotated-doc` 0.0.5 → 0.0.7
+  - `apprise` 2.0.1 → 2.4.0
+  - `asgiref` 3.13.0 → 3.14.0
+  - `babel` 2.18.0 → 2.19.0
+  - `cachetools` 7.3.0 → 8.0.5
+  - `certifi` 2026.10.23 → 2026.11.20
+  - `charset-normalizer` 3.5.2 → 3.5.3
+  - `click-option-group` 0.5.9 → 0.5.10
+  - `cloudpickle` 3.1.2 → 3.1.3
+  - `coverage` 7.17.2 → 7.18.0
+  - `croniter` 7.0.0 → 8.0.1
+  - `cronsim` 2.8 → 2.9
+  - `cryptography` 50.0.2 → 51.0.1
+  - `cyclopts` 5.4.0 → 5.10.0
+  - `databricks-sdk` 0.163.0 → 0.180.0
+  - `dateparser` 1.5.0 → 1.5.1
+  - `dbt-adapters` 1.24.5 → 1.25.0
+  - `dbt-core` 1.12.6 → 1.12.8
+  - `dbt-core-experimental-parser` 2.0.11 → 2.0.15
+  - `dbt-protos` 1.0.615 → 1.0.658
+  - `debugpy` 1.8.22 → 1.8.23
+  - `dlt` 1.32.0 → 1.34.0
+  - `durationpy` 0.11 → 0.12
+  - `exceptiongroup` 1.3.1 → 1.3.2
+  - `fastapi` 0.150.0 → 0.165.2
+  - `fonttools` 4.68.0 → 4.69.1
+  - `giturlparse` 0.16.0 → 0.17.0
+  - `google-auth` 2.62.1 → 2.63.7
+  - `griffe` 2.4.1 → 2.5.0
+  - `griffecli` 2.4.1 → 2.5.0
+  - `griffelib` 2.4.1 → 2.5.0
+  - `gunicorn` 26.2.0 → 27.0.1
+  - `httpx` 0.28.1 → 0.29.0
+  - `httpx-ws` 0.9.0 → 0.10.0
+  - `huey` 3.5.4 → 3.5.5
+  - `humanize` 4.16.0 → 4.17.0
+  - `hyperframe` 6.1.0 → 6.2.1
+  - `idna` 3.20 → 3.22
+  - `importlib-metadata` 10.1.0 → 10.2.0
+  - `ipython` 9.18.1 → 9.19.1
+  - `ipython-pygments-lexers` 1.1.1 → 1.2.0
+  - `jedi` 0.20.1 → 0.20.2
+  - `jinja2-humanize-extension` 0.4.0 → 0.4.1
+  - `jsonpatch` 1.45 → 1.49
+  - `jsonpath-ng` 1.16.0 → 1.18.0
+  - `jsonpointer` 3.10 → 3.13
+  - `kubernetes` 37.0.1 → 37.0.3
+  - `markdown` 3.11.3 → 3.11.5
+  - `markdown-it-py` 4.2.0 → 4.4.0
+  - `metricflow` 0.213.0 → 0.214.0
+  - `mlflow` 3.18.0 → 3.19.0
+  - `mlflow-skinny` 3.18.0 → 3.19.0
+  - `mlflow-tracing` 3.18.0 → 3.19.0
+  - `multidict` 7.2.1 → 7.3.0
+  - `narwhals` 2.28.0 → 2.31.0
+  - `numpy` 2.5.4 → 2.5.5
+  - `nvidia-ml-py` 13.615.71 → 13.620.70
+  - `opentelemetry-api` 1.45.2 → 1.46.2
+  - `opentelemetry-instrumentation` 0.66b2 → 0.67b2
+  - `opentelemetry-instrumentation-aiohttp-client` 0.66b2 → 0.67b2
+  - `opentelemetry-instrumentation-asgi` 0.66b2 → 0.67b2
+  - `opentelemetry-proto` 1.45.2 → 1.46.2
+  - `opentelemetry-sdk` 1.45.2 → 1.46.2
+  - `opentelemetry-semantic-conventions` 0.66b2 → 0.67b2
+  - `opentelemetry-util-http` 0.66b2 → 0.67b2
+  - `packaging` 26.3 → 26.4
+  - `pandas` 3.1.1 → 3.1.2
+  - `parsedatetime` 2.6 → 2.7
+  - `parso` 0.8.7 → 0.8.8
+  - `platformdirs` 4.14.5 → 4.16.0
+  - `prefect` 3.9.2 → 3.9.9
+  - `prek` 0.6.1 → 0.6.2
+  - `prettytable` 3.18.0 → 3.19.0
+  - `prometheus-client` 0.26.0 → 0.27.0
+  - `psycopg` 3.3.8 → 3.3.11
+  - `psycopg-binary` 3.3.8 → 3.3.11
+  - `py-key-value-aio` 0.4.6 → 0.5.0
+  - `pydantic` 2.14.3 → 2.14.4
+  - `pydantic-core` 2.50.4 → 2.50.5
+  - `pydantic-settings` 2.16.2 → 2.16.4
+  - `pydocket` 0.28.0 → 0.36.3
+  - `pygments` 2.21.0 → 2.21.1
+  - `pyparsing` 3.3.3 → 3.3.4
+  - `python-multipart` 0.0.33 → 0.0.37
+  - `python-slugify` 9.1.3 → 9.2.1
+  - `pyyaml` 6.0.3 → 6.0.5
+  - `rapidfuzz` 3.14.6 → 3.14.7
+  - `redis` 8.1.0 → 8.2.1
+  - `regex` 2026.11.9 → 2026.12.23
+  - `ruff` 0.17.7 → 0.17.8
+  - `semver` 3.1.1 → 3.2.2
+  - `simplejson` 4.2.0 → 4.3.0
+  - `snowplow-tracker` 1.1.0 → 1.1.1
+  - `sqlalchemy` 2.1.8 → 2.1.10
+  - `sqlglot` 30.30.0 → 30.41.0
+  - `starlette` 1.10.0 → 1.11.2
+  - `tomlkit` 0.15.2 → 0.15.3
+  - `tornado` 6.6 → 6.6.2
+  - `typer` 0.28.0 → 0.29.5
+  - `uncalled-for` 0.6.0 → 0.7.0
+  - `urllib3` 2.8.0 → 2.8.1
+  - `uvicorn` 0.54.0 → 0.58.0
+  - `wcwidth` 0.9.4 → 0.9.6
+  - `websockets` 16.1.1 → 17.4
+  - `whenever` 0.11.0 → 0.11.1
+
+### ⚙️ Miscellaneous Tasks
+
+- *(template)* Update to python-copier-template-ds v2.6.0 ([1050259](https://github.com/DragonBishop/pgiscluster/commit/1050259599259a6298a5a298d6aa6c645a24a89a))
+- *(template)* Update to python-copier-template-ds v2.7.0 ([daebc49](https://github.com/DragonBishop/pgiscluster/commit/daebc49b65988498ba4cc831b528f353bf1080bd))
+- *(template)* Update to python-copier-template-ds v2.8.0 ([1e7eea7](https://github.com/DragonBishop/pgiscluster/commit/1e7eea73e467d432fbd456257e709bead173b67a))
+- Rename the bug report issue template to kebab-case ([9abbb95](https://github.com/DragonBishop/pgiscluster/commit/9abbb95157cf9bc76bbfcdba29bf109320f2183c))
+
 ## [0.6.0](https://github.com/DragonBishop/pgiscluster/compare/v0.5.1...v0.6.0) - 2026-12-10
 
 ### 🚀 Features
